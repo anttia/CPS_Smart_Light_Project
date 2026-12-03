@@ -1,0 +1,13 @@
+# Dashboardin mittaustiedostot (vanhat lokit myös dashboard-kansion juuressa)
+dashboard/mittaukset/
+mittaus_*.csv
+__pycache__/
+*.pyc
+.venv/
+# Käännöstulokset
+*.elf
+*.hex
+build/
+# Logiikkatestin käännös
+firmware/luxlamppu/test/test
+firmware/luxlamppu/test/test_protocol
