@@ -1,48 +1,48 @@
 # CPS Smart Light
 
-Cyber-Physical Systems -kurssin lopputyö: älylamppu, joka pitää työpisteen valaistuksen halutulla tasolla.
+Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace at a set level.
 
-- **Valoanturi** mittaa valoa, ja Arduino säätää LED-nauhan kirkkautta, kunnes lukema on tavoitteessa.
-- **Liiketunnistin (PIR)** sammuttaa nauhan, kun ketään ei ole näkynyt hetkeen, ja sytyttää sen taas liikkeestä.
-- **INA219** mittaa nauhan jännitteen, virran ja tehon.
-- **Dashboard** näyttää mittaukset tietokoneella, ja liukusäätimellä asetetaan valon tavoite.
+- **Light sensor** measures the light, and the Arduino adjusts the LED strip brightness until the reading reaches the target.
+- **Motion sensor (PIR)** turns the strip off when no one has been seen for a while, and turns it back on when motion is detected.
+- **INA219** measures the strip's voltage, current and power.
+- **Dashboard** shows the measurements on a computer, and a slider sets the light target.
 
 ![Dashboard](docs/images/dashboard.png)
 
-## Laitteet
+## Hardware
 
-Arduino Uno R3, Grove PIR -liiketunnistin, Grove-valoanturi, osoitettava LED-nauha, INA219-virtamittari ja erillinen 5 V:n virtalähde nauhalle.
+Arduino Uno R3, Grove PIR motion sensor, Grove light sensor, addressable LED strip, INA219 current sensor and a separate 5 V power supply for the strip.
 
-| Osa | Arduino |
+| Part | Arduino |
 | --- | --- |
 | PIR (SIG) | D2 |
-| Valoanturi (SIG) | A0 |
-| LED-nauha (DIN) | 330 Ω → D6 |
+| Light sensor (SIG) | A0 |
+| LED strip (DIN) | 330 Ω → D6 |
 | INA219 (SDA / SCL) | A4 / A5 |
 
-Nauhan virta kulkee INA219:n läpi (VIN+ virtalähteeltä, VIN− nauhalle). Kaikkien osien GND kytketään yhteen.
+The strip's power goes through the INA219 (VIN+ from the power supply, VIN− to the strip). Connect the GND of all parts together.
 
-## Käyttö
+## Usage
 
-1. **Firmware:** asenna Arduino IDE:hen kirjasto *Adafruit INA219*, avaa `firmware/luxlamppu/luxlamppu.ino` ja lataa se Arduinolle.
+1. **Firmware:** install the *Adafruit INA219* library in the Arduino IDE, open `firmware/luxlamppu/luxlamppu.ino` and upload it to the Arduino.
 2. **Dashboard:**
    ```
    cd dashboard
    pip install -r requirements.txt
-   python dashboard.py           # etsii Arduinon portin itse
-   python dashboard.py --demo    # kokeilu ilman Arduinoa
+   python dashboard.py           # finds the Arduino port automatically
+   python dashboard.py --demo    # try it without an Arduino
    ```
 
-## Kansiot
+## Folders
 
-| Kansio | Sisältö |
+| Folder | Contents |
 | --- | --- |
-| `firmware/luxlamppu/` | lampun ohjelma Arduinolle ja sen testit |
-| `dashboard/` | dashboard (Python) |
-| `validointi/` | ajoituksen mittaus laudalla, ks. [VALIDOINTI.md](VALIDOINTI.md) |
-| `firmware/` muut kansiot | testiohjelmat (LED-nauha, anturit, kytkentätesti) |
+| `firmware/luxlamppu/` | the lamp firmware for the Arduino and its tests |
+| `dashboard/` | the dashboard (Python) |
+| `validointi/` | timing measurements on the board, see [VALIDOINTI.md](VALIDOINTI.md) |
+| other `firmware/` folders | test sketches (LED strip, sensors, wiring test) |
 
-## Testit
+## Tests
 
 ```
 cd firmware/luxlamppu/test
