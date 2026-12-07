@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include "lamp_logic.h"
 
-#define N_LEDS 39
+#define N_LEDS 35   /* sama kuin luxlamppu.ino:n NUM_LEDS */
 static int failures = 0;
 
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  VIRHE: " __VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -163,7 +163,7 @@ static void test_reverse(void) {
    sama kuin lamp_led_pm():llä LED kerrallaan, kaikissa tiloissa ja eri nauhan pituuksilla. */
 static void test_render_matches(void) {
     printf("Nopea koko nauhan laskenta = LED kerrallaan\n");
-    uint16_t lengths[] = {1, 2, 3, 38, 39, 60};
+    uint16_t lengths[] = {1, 2, 3, 35, 38, 39, 60};
     uint8_t states[] = {LAMP_OFF, LAMP_ON, LAMP_GOODBYE, LAMP_WELCOME};
     int16_t out[60];
     long compared = 0;
