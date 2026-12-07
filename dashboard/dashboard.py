@@ -70,7 +70,6 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
-from matplotlib.widgets import Button, Slider
 
 RAW_S = 900              # raakadata (5 näytettä/s) säilytetään näin pitkältä ajalta
 RAW_GAP_S = 2.0          # tätä pidempi tauko raakadatassa katkaisee käyrän
@@ -782,10 +781,10 @@ def style_axis(ax):
 
 def build_figure(state):
     plt.style.use("dark_background")
-    fig = Figure(figsize=(9.5, 9.2))
+    fig = Figure(figsize=(9.5, 7.8))
     ax_info, ax, ax_p = fig.subplots(3, 1, gridspec_kw={"height_ratios": [1.4, 3, 1.8]})
     fig.patch.set_facecolor(BG)
-    fig.subplots_adjust(left=0.09, right=0.91, top=0.97, bottom=0.225, hspace=0.35)
+    fig.subplots_adjust(left=0.09, right=0.91, top=0.97, bottom=0.08, hspace=0.35)
 
     ax_info.axis("off")
     art = {}
@@ -826,29 +825,7 @@ def build_figure(state):
                                    bbox=dict(boxstyle="round,pad=0.3", facecolor=PANEL,
                                              edgecolor=GRID, alpha=0.9))
     set_time_axis((ax, ax_p), state.range_s, time.time())
-
-    # Aikavälin valinta
-    fig.text(0.09, 0.124, "Time range", fontsize=10, color=TEXT, va="center")
-    art["range_buttons"] = []
-    for i, (label, span) in enumerate(RANGES):
-        b = Button(fig.add_axes([0.17 + i * 0.1, 0.104, 0.09, 0.04]), label,
-                   color=PANEL, hovercolor=GRID)
-        b.label.set_color(TEXT)
-        b.label.set_fontsize(9)
-        art["range_buttons"].append((b, span))
-
-    # Tavoitteen liukusäädin ja "käytä nykyistä lukemaa" -painike
-    ax_slider = fig.add_axes([0.17, 0.055, 0.5, 0.035], facecolor=PANEL)
-    art["slider"] = Slider(ax_slider, "Target", 0, TARGET_MAX, valinit=state.desired, valstep=1,
-                           color=TARGET_COLOR, track_color=GRID, initcolor="none")
-    art["slider"].label.set_color(TEXT)
-    art["slider"].valtext.set_color(TEXT)
-    ax_button = fig.add_axes([0.73, 0.045, 0.18, 0.055])
-    art["button"] = Button(ax_button, "Use current reading", color=PANEL, hovercolor=GRID)
-    art["button"].label.set_color(TEXT)
-    art["button"].label.set_fontsize(9)
-    fig.text(0.17, 0.012, "The slider sets the target in light sensor units. The Arduino adjusts the "
-             "LED strip brightness until the sensor reading matches the target.", fontsize=8.5, color=MUTED)
+    # Aikavälin painikkeet ja tavoitteen liukusäädin ovat Tkinterin ohjaimia (build_controls)
 
     # Virheilmoitus näkyy kaavioiden päällä vain, kun jokin on vialla
     art["error"] = fig.text(0.5, 0.5, "", ha="center", va="center", fontsize=13, fontweight="bold",
@@ -859,30 +836,84 @@ def build_figure(state):
     return fig, ax, ax_b, ax_p, art
 
 
-def connect_controls(state, art):
-    def set_target(value):
-        state.set_desired(value)
-        now = time.time()
-        sync_settings(state, state.snapshot(now), now)   # heti, ei vasta seuraavalla päivityksellä
+def build_controls(parent, state, redraw):
+    """Aikavälin painikkeet, tavoitteen liukusäädin ja "Use current reading" -painike
+    Tkinterin omina ohjaimina kaavion alla. Aiemmin ne olivat matplotlibin ohjaimia, jotka
+    piirsivät jokaisesta muutoksesta koko kuvan uudelleen (120–180 ms): säädin nyki, ja
+    aikaväli vaihtui vasta seuraavalla päivityksellä (jopa 2 s:n viive). Tkinterin ohjaimet
+    reagoivat heti, ja kaavio piirretään uudelleen vain, kun aikaväli vaihtuu."""
+    import tkinter as tk
+    from tkinter import ttk
 
-    art["slider"].on_changed(set_target)
+    bar = tk.Frame(parent, bg=BG, padx=16, pady=8)
+    bar.pack(side="bottom", fill="x")        # ennen kaaviota, jotta palkki ei jää ikkunan alle
+    label = dict(bg=BG, fg=TEXT, width=11, anchor="w")
+    button = dict(bg=PANEL, fg=TEXT, activebackground=GRID, activeforeground=TEXT, relief="flat",
+                  bd=0, padx=12, pady=4, highlightthickness=0, cursor="hand2")
 
-    def use_current(_event):
-        latest = state.snapshot(time.time())["latest"]
-        if latest:
-            art["slider"].set_val(min(TARGET_MAX, latest["light"]))   # kutsuu myös set_target
+    # Aikavälin valinta: kaavio piirretään heti, ei vasta seuraavalla päivityksellä
+    row = tk.Frame(bar, bg=BG)
+    row.pack(fill="x", pady=(0, 6))
+    tk.Label(row, text="Time range", **label).pack(side="left")
+    buttons = {}
 
-    art["button"].on_clicked(use_current)
+    def mark_active():
+        for span, b in buttons.items():
+            b.configure(bg=ACTIVE if span == state.range_s else PANEL)
 
     def select_range(span):
         state.set_range(span)
-        for b, s in art["range_buttons"]:
-            b.color = ACTIVE if s == span else PANEL
-            b.ax.set_facecolor(b.color)
+        mark_active()
+        redraw()
 
-    for b, span in art["range_buttons"]:
-        b.on_clicked(lambda _event, span=span: select_range(span))
-    select_range(state.range_s)
+    for text, span in RANGES:
+        b = tk.Button(row, text=text, command=lambda span=span: select_range(span), **button)
+        b.pack(side="left", padx=(0, 6))
+        buttons[span] = b
+    mark_active()
+
+    # Tavoitteen liukusäädin: arvo lähetetään Arduinolle heti
+    row = tk.Frame(bar, bg=BG)
+    row.pack(fill="x")
+    tk.Label(row, text="Target", **label).pack(side="left")
+
+    def set_target(value):
+        state.set_desired(int(float(value)))
+        now = time.time()
+        sync_settings(state, state.snapshot(now), now)
+
+    # ttk-säätimen nupin ja uran värit voi asettaa erikseen (tk.Scalessa nuppi on taustan värinen)
+    style = ttk.Style(parent)
+    style.configure("Target.Horizontal.TScale", background=TARGET_COLOR, troughcolor=GRID,
+                    bordercolor=GRID, lightcolor=GRID, darkcolor=GRID)
+    value = tk.Label(row, text=str(state.desired), bg=BG, fg=TEXT, width=4, anchor="e")
+    value.pack(side="left", padx=(0, 8))
+    last = {"v": state.desired}
+
+    def on_scale(raw):
+        v = int(round(float(raw)))
+        value.configure(text=str(v))
+        if v != last["v"]:                    # ttk.Scale antaa liukulukuja: lähetetään vain muutokset
+            last["v"] = v
+            set_target(v)
+
+    scale = ttk.Scale(row, from_=0, to=TARGET_MAX, orient="horizontal",
+                      style="Target.Horizontal.TScale", length=420)
+    scale.set(state.desired)
+    scale.configure(command=on_scale)        # vasta alkuarvon jälkeen: käynnistys ei lähetä mitään
+    scale.pack(side="left", fill="x", expand=True, padx=(0, 12))
+
+    def use_current():
+        latest = state.snapshot(time.time())["latest"]
+        if latest:
+            v = min(TARGET_MAX, latest["light"])
+            scale.set(v)
+            on_scale(v)                       # ttk.Scale.set ei kutsu commandia
+
+    tk.Button(row, text="Use current reading", command=use_current, **button).pack(side="left")
+    tk.Label(bar, text="The slider sets the target in light sensor units. The Arduino adjusts the "
+             "LED strip brightness until the sensor reading matches the target.",
+             bg=BG, fg=MUTED, anchor="w").pack(fill="x", pady=(4, 0))
 
 
 def sync_settings(state, snap, now):
@@ -1226,9 +1257,10 @@ def run_window(state, interval_s):
         frame = tk.Frame(notebook, bg=BG)
         notebook.add(frame, text=name)
         canvas = FigureCanvasTkAgg(figure, master=frame)
+        if name == "Lamp":
+            build_controls(frame, state, lambda c=canvas, u=updater: (u(), c.draw_idle()))
         canvas.get_tk_widget().pack(fill="both", expand=True)
         tabs.append((canvas, updater))
-    connect_controls(state, art)      # liukusäädin ja painike tarvitsevat kaavion piirtoalustan
 
     def tick():
         if state.stop_requested.is_set():
