@@ -61,7 +61,7 @@
 #include "lamp_logic.h"
 #include "protocol.h"
 
-#define NUM_LEDS          39     // nauhan LEDien määrä
+#define NUM_LEDS          35     // nauhan LEDien määrä (nauha leikattu 35 LEDin mittaiseksi)
 #define CURRENT_LIMIT_MA  900    // virtabudjetti nauhalle: USB-breakout ja vähintään 1 A:n laturi
 #define TICK_MS           10     // Timer1:n tikki: ohjelman ajan perusyksikkö
 #define CONTROL_MS        100    // säätöväli
