@@ -589,13 +589,13 @@ class DemoSim:
             err = self.target - self.light
             if abs(err) > 3:
                 self.level = max(0.0, min(100.0, self.level + 0.3 * err))
-        ma = int(39 + 8.2 * shown)
+        ma = int(35 + 8.2 * shown)
         mv = int(5000 - 0.1 * ma)
         return dict(pir=pir, light=int(max(0, min(ADC_MAX, self.light))), bright=int(round(shown)),
                     target=self.target, state=self.state, mv=mv, ma=ma, mw=int(mv * ma / 1000))
 
 
-def anim_fraction(phase, n=39, edge=0.4):
+def anim_fraction(phase, n=35, edge=0.4):
     """Nauhan keskikirkkaus animaation vaiheessa 0–1 suhteessa animaation kirkkauteen
     (sama muoto kuin firmwaren lamp_led_pm)."""
     reach = phase * (1 + edge)
