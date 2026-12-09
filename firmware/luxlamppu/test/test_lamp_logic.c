@@ -6,12 +6,15 @@
  * Simuloitu valoanturi: lukema = taustavalo + g * LED-kirkkaus (%) + kohina,
  * missä g on lampun vahvistus (ADC-yksikköä per kirkkausprosentti).
  */
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "lamp_logic.h"
 
-#define N_LEDS 39
+#define N_LEDS 35   /* sama kuin luxlamppu.ino:n NUM_LEDS */
 static int failures = 0;
 
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  VIRHE: " __VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -49,6 +52,52 @@ static void test_control(double g) {
     CHECK(settled_at >= 0 && settled_at <= 15000, "g=%.1f ei asettunut 15 s:ssa", g);
     CHECK(abs((int)lamp_light(&l) - (int)l.target) <= LAMP_DEADBAND + 3, "g=%.1f lukema %u ei tavoitteessa", g, lamp_light(&l));
     CHECK(swing <= 5.0, "g=%.1f kirkkaus heiluu %.1f %%-yks.", g, swing);
+}
+
+/* Laudalla mitattu tilanne (9.12.2026): anturi näkee LEDien PWM-välkkeen, joten 100 ms:n
+   keskiarvo kohisee, ja virtabudjetin takia nauhalla on vain noin 105 kirkkausporrasta.
+   Lukema kirkkausportaan funktiona ja 100 ms:n keskiarvon keskihajonta mitattiin:
+     porras    0    20    40    60   105
+     lukema   12   218   598   708   735
+     hajonta   1    12    23    13     2
+   Vanhalla säätimellä (kerroin 3, kuollut alue 3, suodin 1/4) kirkkaus heilui laudalla
+   tavoitteessa 580 välillä 24–54 % ja muuttui lähes joka näytteellä. */
+static double interp(const double *x, const double *y, int n, double v) {
+    if (v <= x[0]) return y[0];
+    for (int i = 1; i < n; i++)
+        if (v <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * (v - x[i - 1]) / (x[i] - x[i - 1]);
+    return y[n - 1];
+}
+
+static double gauss(void) {                 /* Box–Muller, keskihajonta 1 */
+    double u1 = (rand() + 1.0) / (RAND_MAX + 2.0), u2 = (rand() + 1.0) / (RAND_MAX + 2.0);
+    return sqrt(-2 * log(u1)) * cos(2 * M_PI * u2);
+}
+
+static void test_measured_noise(void) {
+    static const double step[] = {0, 20, 40, 60, 105}, light[] = {12, 218, 598, 708, 735},
+                        noise[] = {1, 12, 23, 13, 2};
+    const int max_level = 105;               /* compute_max_level(): 35 LEDiä, 900 mA */
+    Lamp l; lamp_init(&l, 0);
+    l.target = 580;
+    int lo = 1000, hi = -1, changes = 0, prev = -1, settled_at = -1;
+    for (uint32_t t = 0; t <= 120000; t += 100) {
+        int led = l.level_pm * max_level / 1000;            /* sama pyöristys kuin render() */
+        double v = interp(step, light, 5, led) + gauss() * interp(step, noise, 5, led);
+        lamp_step(&l, t, 1, (uint16_t)(v < 0 ? 0 : v > 1023 ? 1023 : v));
+        if (settled_at < 0 && abs((int)interp(step, light, 5, led) - 580) <= 30) settled_at = (int)t;
+        if (t >= 60000) {
+            if (led < lo) lo = led;
+            if (led > hi) hi = led;
+            if (prev >= 0 && led != prev) changes++;
+        }
+        prev = led;
+    }
+    printf("mitattu kohina, tavoite 580: asettui %.1f s:ssa, viimeisen minuutin kirkkausportaat %d–%d "
+           "(%d muutosta)\n", settled_at / 1000.0, lo, hi, changes);
+    CHECK(settled_at >= 0 && settled_at <= 10000, "ei asettunut 10 s:ssa");
+    CHECK(hi - lo <= 2, "kirkkaus heiluu %d porrasta", hi - lo);
+    CHECK(changes <= 30, "kirkkaus muuttui %d kertaa minuutissa", changes);
 }
 
 /* Tavoite, jota lamppu ei pysty saavuttamaan: kirkkaus jää 100 %:iin ja palaa heti, kun tavoite lasketaan. */
@@ -163,7 +212,7 @@ static void test_reverse(void) {
    sama kuin lamp_led_pm():llä LED kerrallaan, kaikissa tiloissa ja eri nauhan pituuksilla. */
 static void test_render_matches(void) {
     printf("Nopea koko nauhan laskenta = LED kerrallaan\n");
-    uint16_t lengths[] = {1, 2, 3, 38, 39, 60};
+    uint16_t lengths[] = {1, 2, 3, 35, 38, 39, 60};
     uint8_t states[] = {LAMP_OFF, LAMP_ON, LAMP_GOODBYE, LAMP_WELCOME};
     int16_t out[60];
     long compared = 0;
@@ -235,6 +284,7 @@ int main(void) {
     srand(1);
     double gains[] = {0.5, 1.0, 2.0, 4.0, 6.0};
     for (int i = 0; i < 5; i++) test_control(gains[i]);
+    test_measured_noise();
     test_unreachable();
     test_bright_room();
     test_presence();

@@ -588,13 +588,13 @@ class DemoSim:
             err = self.target - self.light
             if abs(err) > 3:
                 self.level = max(0.0, min(100.0, self.level + 0.3 * err))
-        ma = int(39 + 8.2 * shown)
+        ma = int(35 + 8.2 * shown)
         mv = int(5000 - 0.1 * ma)
         return dict(pir=pir, light=int(max(0, min(ADC_MAX, self.light))), bright=int(round(shown)),
                     target=self.target, state=self.state, mv=mv, ma=ma, mw=int(mv * ma / 1000))
 
 
-def anim_fraction(phase, n=39, edge=0.4):
+def anim_fraction(phase, n=35, edge=0.4):
     """Nauhan keskikirkkaus animaation vaiheessa 0–1 suhteessa animaation kirkkauteen
     (sama muoto kuin firmwaren lamp_led_pm)."""
     reach = phase * (1 + edge)
@@ -1171,7 +1171,7 @@ def main():
                         help="seconds without motion before the lamp turns off (1–3600, default 60)")
     parser.add_argument("--refresh", "--paivitys", dest="paivitys", type=float, default=UPDATE_S,
                         help=f"view refresh interval in seconds (0.2–60, default {UPDATE_S:g})")
-    parser.add_argument("--ki", type=int, help="controller gain 1–50 (default: the Arduino's own, 3)")
+    parser.add_argument("--ki", type=int, help="largest controller gain 1–50, used for large errors (default: the Arduino's own, 1)")
     parser.add_argument("--log", help="CSV file for the received data "
                         "(default mittaukset/mittaus_<time>.csv, in demo mode mittaukset/demo_<time>.csv)")
     parser.add_argument("--no-history", "--ei-historiaa", dest="ei_historiaa", action="store_true",
