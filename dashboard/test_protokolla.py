@@ -46,3 +46,17 @@ assert ma == [2.0, 2.0, None, 6.0, 6.0, 150.0, 150.0], ma
 assert d.moving_average([], [], 60, 2) == []
 assert d.fmt_window(10) == "10 s" and d.fmt_window(300) == "5 min" and d.fmt_window(3600) == "1 h"
 print("liukuva keskiarvo: ikkuna ja datan katkot käsitellään oikein")
+
+# Kulutettu energia ja sen osuus täyden kirkkauden kulutuksesta
+e = d.State()
+e.max_power_w = 2.0
+for i, mw in enumerate([1000, 1000, 1000, 1000, 1000]):         # 1 W, näytteet 1 s välein
+    e.add(100.0 + i, dict(pir=0, light=100, bright=50, target=150, state=1, mv=5000, ma=200, mw=mw, seq=i))
+e.add(110.0, dict(pir=0, light=100, bright=50, target=150, state=1, mv=5000, ma=200, mw=1000, seq=5))  # katko
+snap = e.snapshot(110.0)
+assert snap["energy_dur_s"] == 6.0, snap["energy_dur_s"]             # katkosta lasketaan enintään 2 s
+assert abs(snap["energy_mwh"] - 1000 * 6 / 3600) < 1e-9
+assert abs(d.energy_share(snap["energy_mwh"], snap["energy_dur_s"], 2.0) - 50.0) < 1e-9
+assert d.energy_share(0.0, 0.0, 2.0) is None
+assert d.fmt_duration(65) == "1 min 05 s" and d.fmt_duration(3725) == "1 h 02 min"
+print("energia: kulutus ja osuus maksimista lasketaan oikein, katkoista enintään 2 s")
