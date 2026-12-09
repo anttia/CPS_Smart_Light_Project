@@ -215,3 +215,24 @@ Ennen-viive on laskettu, koska vanhassa firmwaressa ei ole merkkipinniä: pollau
 **Ajoitus** (`validoi_ajoitus.py --kesto 60`): kaikki kriteerit täyttyvät, 0 ohitettua tikkiä, suurin viive 2,9 ms. Pääsilmukan kuorma on keskimäärin 2,7 %, koska se ei enää odota 32 muunnosta (3,3 ms) säätövälein. ADC-keskeytys vie noin 4 % suorittimesta, eikä sitä lasketa pääsilmukan kuormaan.
 
 **Hinta:** asettuminen on hieman hitaampi (1,7 s vs. 0,5 s), ja suotimen aikavakio on noin 1,6 s. Valaistukselle tämä ei näy, koska muutos tehdään joka tapauksessa pehmeästi.
+
+---
+
+## Kulutettu energia ja osuus maksimista
+
+**Mitä muuttui:** Lamp-välilehden oikeassa yläkulmassa näkyy isolla tämän käynnistyksen aikana kulutettu energia sekä sen osuus siitä, mitä nauha kuluttaisi täydellä kirkkaudella saman ajan:
+
+    osuus = E_mitattu / (P_max × t)
+
+E_mitattu on INA219:n tehon integraali. t on aika, jolta tehoa on mitattu: yhteyden katkoksesta lasketaan enintään 2 s, kuten energiasta. P_max on vertailukohta (`--max-power`, oletus 3,16 W).
+
+**P_max mitattiin laudalla** 9.12.2026 skriptillä `validointi/mittaa_maksimiteho.py`. Skripti ajaa luxlampun omalla firmwarella kirkkauden 100 %:iin (tavoite 1023) ja sitten 0 %:iin (tavoite 0) ja laskee kummastakin vakiintuneesta jaksosta keskiarvon (35 LEDiä, virtabudjetti 900 mA):
+
+| Kirkkaus | Näytteitä | Teho (keskiarvo) | Yksittäiset näytteet | Virta | Jännite |
+| --- | --- | --- | --- | --- | --- |
+| 100 % | 300 (60 s) | 3,161 W | 2,00–4,44 W | 702 mA | 4,51 V |
+| 0 % (LEDit pimeinä) | 101 (20 s) | 0,194 W | 0,190–0,196 W | 37 mA | 5,18 V |
+
+Yksittäiset näytteet hajoavat täydelläkin kirkkaudella, koska virtabudjetti rajaa LEDien tason alle 255:n, jolloin WS2812-LEDien oma PWM on päällä. INA219:n noin 0,5 ms:n näyte osuu välillä pulssiin ja välillä sen väliin. Siksi dashboardin "max" (suurin yksittäinen näyte) voi näyttää noin 4,4 W, vaikka keskiteho ja energia vastaavat 3,16 W:a.
+
+Lepoteho 0,19 W on 6 % täydestä tehosta, joten pimeänäkin nauha kuluttaa jotain: täysi sammutus (esim. MOSFET syöttöön) säästäisi senkin.
