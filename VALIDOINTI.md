@@ -175,3 +175,24 @@ Ennen-viive on laskettu, koska vanhassa firmwaressa ei ole merkkipinniä: pollau
 | --- | --- | --- |
 | 1 | Lataa firmware ja käynnistä dashboard. Pysy PIR:n näkyvistä poissa, kunnes pitoaika (60 s) täyttyy. | Nauha alkaa sammua 60 s:n kohdalla ja on pimeä noin 70 s:n kohdalla (10 s ± 1 s). |
 | 2 | Palaa PIR:n eteen ja mittaa heräämisen kesto. | Valo leviää keskeltä reunoille ja säätö jatkuu noin 10 s:ssa ilman nykimistä. |
+
+---
+
+## Kulutettu energia ja osuus maksimista
+
+**Mitä muuttui:** Lamp-välilehden oikeassa yläkulmassa näkyy isolla tämän käynnistyksen aikana kulutettu energia sekä sen osuus siitä, mitä nauha kuluttaisi täydellä kirkkaudella saman ajan:
+
+    osuus = E_mitattu / (P_max × t)
+
+E_mitattu on INA219:n tehon integraali. t on aika, jolta tehoa on mitattu: yhteyden katkoksesta lasketaan enintään 2 s, kuten energiasta. P_max on vertailukohta (`--max-power`, oletus 3,16 W).
+
+**P_max mitattiin laudalla** 9.12.2026 skriptillä `validointi/mittaa_maksimiteho.py`. Skripti ajaa luxlampun omalla firmwarella kirkkauden 100 %:iin (tavoite 1023) ja sitten 0 %:iin (tavoite 0) ja laskee kummastakin vakiintuneesta jaksosta keskiarvon (35 LEDiä, virtabudjetti 900 mA):
+
+| Kirkkaus | Näytteitä | Teho (keskiarvo) | Yksittäiset näytteet | Virta | Jännite |
+| --- | --- | --- | --- | --- | --- |
+| 100 % | 300 (60 s) | 3,161 W | 2,00–4,44 W | 702 mA | 4,51 V |
+| 0 % (LEDit pimeinä) | 101 (20 s) | 0,194 W | 0,190–0,196 W | 37 mA | 5,18 V |
+
+Yksittäiset näytteet hajoavat täydelläkin kirkkaudella, koska virtabudjetti rajaa LEDien tason alle 255:n, jolloin WS2812-LEDien oma PWM on päällä. INA219:n noin 0,5 ms:n näyte osuu välillä pulssiin ja välillä sen väliin. Siksi dashboardin "max" (suurin yksittäinen näyte) voi näyttää noin 4,4 W, vaikka keskiteho ja energia vastaavat 3,16 W:a.
+
+Lepoteho 0,19 W on 6 % täydestä tehosta, joten pimeänäkin nauha kuluttaa jotain: täysi sammutus (esim. MOSFET syöttöön) säästäisi senkin.

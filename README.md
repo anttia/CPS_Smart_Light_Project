@@ -39,7 +39,7 @@ The strip's power goes through the INA219 (VIN+ from the power supply, VIN− to
 | --- | --- |
 | `firmware/luxlamppu/` | the lamp firmware for the Arduino and its tests |
 | `dashboard/` | the dashboard (Python) |
-| `validointi/` | timing measurements on the board, see [VALIDOINTI.md](VALIDOINTI.md) |
+| `validointi/` | timing and strip power measurements on the board, see [VALIDOINTI.md](VALIDOINTI.md) |
 | other `firmware/` folders | test sketches (LED strip, sensors, wiring test) |
 
 ## Tests
