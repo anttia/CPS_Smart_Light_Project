@@ -1140,7 +1140,7 @@ def main():
                         help="seconds without motion before the lamp turns off (1–3600, default 60)")
     parser.add_argument("--refresh", "--paivitys", dest="paivitys", type=float, default=UPDATE_S,
                         help=f"view refresh interval in seconds (0.2–60, default {UPDATE_S:g})")
-    parser.add_argument("--ki", type=int, help="controller gain 1–50 (default: the Arduino's own, 3)")
+    parser.add_argument("--ki", type=int, help="largest controller gain 1–50, used for large errors (default: the Arduino's own, 1)")
     parser.add_argument("--log", help="CSV file for the received data "
                         "(default mittaukset/mittaus_<time>.csv, in demo mode mittaukset/demo_<time>.csv)")
     parser.add_argument("--no-history", "--ei-historiaa", dest="ei_historiaa", action="store_true",

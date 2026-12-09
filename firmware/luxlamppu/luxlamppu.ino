@@ -33,7 +33,8 @@
  * Vastaanottaa dashboardilta komennot:
  *     T,<0-1023>    tavoite valoanturin yksiköissä
  *     H,<1-3600>    pitoaika sekunteina
- *     K,<1-50>      säätimen kerroin (promillea kirkkautta per ADC-yksikkö per askel)
+ *     K,<1-50>      säätimen suurin kerroin (promillea kirkkautta per ADC-yksikkö per askel,
+ *                   oletus 1); tavoitteen lähellä kerroin pienenee, ks. lamp_logic.h
  *     W,<0-600>     varoitusvärin kesto sekunteina ennen sammumista (0 = ei varoitusta)
  *
  *     D,<0|1>       ajoituksen validointirivi pois/päälle (ks. alla)
@@ -286,24 +287,43 @@ static bool render(uint32_t now) {
     return changed;
 }
 
-/* ---------- Valoanturi: ADC0 (A0) ---------- */
+/* ---------- Valoanturi: ADC0 (A0), vapaasti juokseva muunnos ja keskeytys ----------
+   Anturi näkee LEDien oman PWM-välkkeen: yksittäiset näytteet vaihtelevat 40 %:n
+   kirkkaudella välillä 123–741, ja 32 näytteen sarja 3,3 ms:n ajalta heilui ±40 yksikköä
+   (mitattu 9.12.2026). Siksi ADC muuntaa koko ajan, keskeytys laskee näytteet yhteen,
+   ja säätö käyttää koko 100 ms:n säätövälin keskiarvoa (noin 960 näytettä). */
+static volatile uint32_t adc_sum = 0;     // näytteiden summa edellisestä luvusta
+static volatile uint16_t adc_count = 0;   // näytteiden määrä
+
+ISR(ADC_vect) {
+    adc_sum += ADC;                       // noin 4 µs, 9,6 kHz:n tahdilla noin 4 % suorittimesta
+    adc_count++;
+}
+
 static void adc_init(void) {
-    ADMUX  = (1 << REFS0);                                             // referenssi AVcc, kanava ADC0
-    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0); // jakaja 128 -> 125 kHz
-    DIDR0  = (1 << ADC0D);                                             // A0:n digitaalipuskuri pois
-}
+    ADMUX  = (1 << REFS0);                // referenssi AVcc, kanava ADC0
+    ADCSRB = 0;                           // ADTS2:0 = 000: vapaasti juokseva (free running)
+    DIDR0  = (1 << ADC0D);                // A0:n digitaalipuskuri pois
+    ADCSRA = (1 << ADEN) | (1 << ADATE) | (1 << ADIE)                // päälle, automaattinen
+           | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);             // käynnistys, keskeytys,
+                                                                      // jakaja 128 -> 125 kHz
+    ADCSRA |= (1 << ADSC);                // ensimmäinen muunnos käyntiin; seuraavat alkavat itse
+}                                         // 13 kellojakson välein: 125 kHz / 13 = 9,6 kHz
 
-static uint16_t adc_read(void) {
-    ADCSRA |= (1 << ADSC);
-    while (ADCSRA & (1 << ADSC)) ;
-    return ADC;
-}
-
-/* 32 näytteen keskiarvo noin 3,3 ms:n ajalta: tasoittaa LEDien oman PWM-välkkeen. */
+/* Keskiarvo edellisestä kutsusta lähtien. Summa ja määrä luetaan ja nollataan atomisesti,
+   jottei keskeytys muuta niitä kesken (32-bittinen luku vie useita käskyjä). */
 static uint16_t read_light(void) {
-    uint32_t sum = 0;
-    for (uint8_t i = 0; i < 32; i++) sum += adc_read();
-    return sum / 32;
+    static uint16_t last = 0;
+    uint32_t sum;
+    uint16_t n;
+    ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+        sum = adc_sum;
+        n = adc_count;
+        adc_sum = 0;
+        adc_count = 0;
+    }
+    if (n) last = (uint16_t)((sum + n / 2) / n);
+    return last;
 }
 
 /* ---------- Komennot dashboardilta ---------- */
