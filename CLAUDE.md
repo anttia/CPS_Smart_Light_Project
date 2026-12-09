@@ -25,4 +25,6 @@ Jos `main` on suojattu tai push hylätään, tee muutokset omaan haaraan ja avaa
 - Firmware kääntyy vain Arduino IDE:ssä; tässä ympäristössä sen voi tarkistaa `avr-g++`:lla ja Arduino-otsikoiden tynkätiedostoilla.
 - Dashboard: `python dashboard/dashboard.py --demo`
 
-Kommentit, README ja commit-viestit kirjoitetaan suomeksi.
+## Kieli
+
+Commit-viestit sekä pull requestien otsikot ja kuvaukset kirjoitetaan englanniksi, koska se on kurssin kieli. Myös README on englanniksi. Koodin kommentit ovat suomeksi.
