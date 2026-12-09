@@ -28,7 +28,13 @@
 
 enum { LAMP_OFF = 0, LAMP_ON = 1, LAMP_GOODBYE = 2, LAMP_WELCOME = 3 };
 
-#define LAMP_DEADBAND     3       // säädin ei reagoi tätä pienempään virheeseen (ADC-yksikköä)
+#define LAMP_DEADBAND     8       // säädin ei reagoi tätä pienempään virheeseen (ADC-yksikköä):
+                                  // suurempi kuin suodatetun lukeman kohina ja puolet yhden
+                                  // LED-portaan vaikutuksesta lukemaan, joten säätö pysähtyy
+#define LAMP_FULL_GAIN_ERR 64     // tätä suuremmalla virheellä säädin käyttää koko kerrointa ki;
+                                  // pienemmällä kerroin pienenee virheen suhteessa
+#define LAMP_FILTER_DIV   16      // valon eksponenttisuodin: a = 1/16 (aikavakio noin 1,6 s)
+#define LAMP_KI_DEFAULT   1       // säätimen oletuskerroin
 #define LAMP_ANIM_MS      10000UL // animaation kesto (herääminen ja sammuminen)
 #define LAMP_ANIM_MIN_PM  300     // herääminen vähintään 30 %:n kirkkauteen
 #define LAMP_ANIM_EDGE_PM 400     // valon etureunan leveys promilleina nauhan puolikkaasta:
@@ -39,8 +45,9 @@ typedef struct {
     uint16_t target;          // tavoite valoanturin yksiköissä (0–1023)
     uint32_t hold_ms;         // pitoaika ilman liikettä ennen sammumista
     uint32_t warn_ms;         // varoitusväri näin kauan ennen sammumista (0 = ei varoitusta)
-    uint8_t  ki;              // säätimen kerroin: promillea kirkkautta per ADC-yksikkö per askel
+    uint8_t  ki;              // säätimen suurin kerroin: promillea kirkkautta per ADC-yksikkö per askel
     int16_t  level_pm;        // säätimen kirkkaus promilleina (0–1000 = 0–100 %)
+    int32_t  level_q16;       // sama 1/16 promillen tarkkuudella: pienet korjaukset kertyvät
     int32_t  light_f16;       // suodatettu valoanturin lukema × 16; -1 = ei vielä luettu
     uint32_t last_motion_ms;
     uint32_t anim_start_ms;
@@ -52,8 +59,9 @@ static inline void lamp_init(Lamp *l, uint32_t now) {
     l->target = 150;
     l->hold_ms = 60000UL;
     l->warn_ms = 15000UL;
-    l->ki = 3;
+    l->ki = LAMP_KI_DEFAULT;
     l->level_pm = 0;
+    l->level_q16 = 0;
     l->light_f16 = -1;
     l->last_motion_ms = now;
     l->anim_start_ms = 0;
@@ -112,9 +120,10 @@ static inline int32_t lamp_anim_phase(const Lamp *l, uint32_t now) {
 
 /* Kutsutaan säätövälein (100 ms). pir = 1 kun liikettä havaitaan. */
 static inline void lamp_step(Lamp *l, uint32_t now, uint8_t pir, uint16_t light_raw) {
-    // Eksponenttisuodin (a = 1/4) tasoittaa anturin kohinan ja LEDien PWM-välkkeen
+    // Eksponenttisuodin (a = 1/16) tasoittaa LEDien PWM-välkkeen hidasta vaihtelua, joka jää
+    // 100 ms:n keskiarvoon (mitattu: keskihajonta 23 ADC-yksikköä 40 %:n kirkkaudella)
     if (l->light_f16 < 0) l->light_f16 = (int32_t)light_raw * 16;
-    else l->light_f16 += ((int32_t)light_raw * 16 - l->light_f16) / 4;
+    else l->light_f16 += ((int32_t)light_raw * 16 - l->light_f16) / LAMP_FILTER_DIV;
     if (pir) l->last_motion_ms = now;
 
     switch (l->state) {
@@ -124,13 +133,20 @@ static inline void lamp_step(Lamp *l, uint32_t now, uint8_t pir, uint16_t light_
             break;
         }
         {
-            // I-säädin kuolleella alueella: kirkkautta muutetaan virheeseen verrannollisesti
+            // I-säädin, jonka kerroin riippuu virheestä: isolla virheellä korjataan nopeasti,
+            // ja mitä lähempänä tavoitetta ollaan, sitä hitaammin. Askel 1/16 promilleina:
+            //   d = ki × e × min(|e|, E) / E × 16,   E = LAMP_FULL_GAIN_ERR
+            // Pienillä virheillä askel on verrannollinen virheen neliöön, joten kohina ei
+            // liikuta valoa, mutta iso muutos (esim. kattovalo) korjataan heti.
             int32_t err = (int32_t)l->target - (int32_t)lamp_light(l);
             if (err > LAMP_DEADBAND || err < -LAMP_DEADBAND) {
-                int32_t level = l->level_pm + (int32_t)l->ki * err;
-                if (level < 0) level = 0;
-                if (level > 1000) level = 1000;     // rajoitus = anti-windup
-                l->level_pm = (int16_t)level;
+                int32_t mag = err < 0 ? -err : err;
+                if (mag > LAMP_FULL_GAIN_ERR) mag = LAMP_FULL_GAIN_ERR;
+                int32_t q = l->level_q16 + (int32_t)l->ki * err * mag * 16 / LAMP_FULL_GAIN_ERR;
+                if (q < 0) q = 0;
+                if (q > 16000L) q = 16000L;          // rajoitus = anti-windup
+                l->level_q16 = q;
+                l->level_pm = (int16_t)(q / 16);
             }
         }
         break;
@@ -144,6 +160,7 @@ static inline void lamp_step(Lamp *l, uint32_t now, uint8_t pir, uint16_t light_
     case LAMP_WELCOME:
         if (now - l->anim_start_ms >= LAMP_ANIM_MS) {
             l->level_pm = l->anim_level_pm;     // säätö jatkaa animaation kirkkaudesta
+            l->level_q16 = (int32_t)l->level_pm * 16;
             l->state = LAMP_ON;
         }
         break;
