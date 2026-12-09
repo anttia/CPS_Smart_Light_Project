@@ -175,3 +175,43 @@ Ennen-viive on laskettu, koska vanhassa firmwaressa ei ole merkkipinniä: pollau
 | --- | --- | --- |
 | 1 | Lataa firmware ja käynnistä dashboard. Pysy PIR:n näkyvistä poissa, kunnes pitoaika (60 s) täyttyy. | Nauha alkaa sammua 60 s:n kohdalla ja on pimeä noin 70 s:n kohdalla (10 s ± 1 s). |
 | 2 | Palaa PIR:n eteen ja mittaa heräämisen kesto. | Valo leviää keskeltä reunoille ja säätö jatkuu noin 10 s:ssa ilman nykimistä. |
+
+---
+
+## Vakaampi säätö: kirkkaus ei enää aaltoile
+
+**Ongelma:** kun valoanturin lukema oli tavoitteessa, kirkkaus heilui jatkuvasti näkyvästi. Laudalla tavoitteella 580 kirkkaus vaihteli 25–54 % ja muuttui 280 kertaa minuutissa (telemetria 5 riviä/s, eli lähes joka rivillä).
+
+**Syy mitattiin laudalla** (9.12.2026, nauha kiinteällä kirkkaudella, sketsi `firmware/valoanturin_kohina`):
+
+| Kirkkausporras (0–105) | Lukema | Yksittäinen näyte | 32 näytettä / 3,3 ms (vanha) | 80 näytettä / 100 ms | 250 näytettä / 1 s |
+| --- | --- | --- | --- | --- | --- |
+| 20 | 218 | sd 118 (38–551) | sd 16 | sd 12 | sd 4 |
+| 40 | 598 | sd 174 (123–741) | sd 42–48 | sd 23 | sd 9 |
+| 60 | 708 | sd 68 | sd 34–38 | sd 13 | – |
+
+1. **Anturi näkee LEDien oman PWM-välkkeen.** Yksittäiset näytteet hyppivät lähes nollasta maksimiin, ja vaihtelussa on hidasta huojuntaa (LEDien PWM-oskillaattorit eivät ole samassa tahdissa), joten edes 10 ms:n keskiarvo ei riitä: kohina pienenee vasta, kun keskiarvo lasketaan satojen millisekuntien ajalta.
+2. **Anturin herkkyys on suuri ja epälineaarinen:** porras 20 → 218, porras 40 → 598, eli noin 2 ADC-yksikköä kirkkauspromillea kohden toiminta-alueella. Vanha kerroin 3 promillea per ADC-yksikkö korjasi siis yhdellä askeleella noin kuusinkertaisesti virheen verran: valo ylitti tavoitteen, ja seuraava askel korjasi liikaa toiseen suuntaan.
+3. **Kirkkausportaita on vain noin 105** (virtabudjetti), ja yksi porras muuttaa lukemaa toiminta-alueella jopa 19 yksikköä. Kuollut alue ±3 oli kapeampi kuin puoli porrasta, joten säädin ei voinut pysähtyä.
+
+**Mitä muuttui:**
+- ADC muuntaa vapaasti (9,6 kHz), keskeytys `ADC_vect` laskee näytteet yhteen, ja säätö käyttää koko 100 ms:n säätövälin keskiarvoa (noin 960 näytettä). Pääsilmukka ei enää odota muunnoksia.
+- Suodin hitaammaksi: eksponenttisuodin a = 1/16 (aikavakio noin 1,6 s, aiemmin 1/4).
+- Säätimen kerroin riippuu virheestä: askel = ki × e × min(|e|, 64) / 64. Iso muutos korjataan nopeasti, mutta tavoitteen lähellä askel on verrannollinen virheen neliöön, eikä kohina liikuta valoa. Kirkkaus lasketaan 1/16 promillen tarkkuudella, jotta pienet askeleet kertyvät. Oletuskerroin 3 → 1.
+- Kuollut alue ±3 → ±8.
+
+**Ilman laitetta:** uusi PC-testi `test_measured_noise` käyttää yllä mitattua lukemakäyrää, kohinaa ja 105 porrasta. Uudella säätimellä kirkkaus asettuu 4,8 s:ssa ja pysyy kahdella vierekkäisellä portaalla (5 muutosta minuutissa). Samalla mallilla Pythonissa simuloitu vanha säädin heilui portailla 28–58, mikä vastaa laudalla mitattua, joten malli kuvaa ilmiön oikein.
+
+**Laudalla** (`python validointi/mittaa_saato.py`, sama valaistus, 60 s asettumisen jälkeen):
+
+| Mittari | Ennen | Jälkeen |
+| --- | --- | --- |
+| Kirkkaus, tavoite 580 | 25–54 %, sd 5,3 % | 36–38 %, sd 0,4 % |
+| Kirkkauden muutokset | 280 / min | 5 / min |
+| Suodatettu lukema | 533–627, sd 17,5 | 570–591, sd 4,9 |
+| Asettuminen ±30 yksikön päähän | 0,5 s | 1,7 s |
+| Kirkkaus, tavoite 300 | – | 23 %, ei muutoksia 60 s:ssa |
+
+**Ajoitus** (`validoi_ajoitus.py --kesto 60`): kaikki kriteerit täyttyvät, 0 ohitettua tikkiä, suurin viive 2,9 ms. Pääsilmukan kuorma on keskimäärin 2,7 %, koska se ei enää odota 32 muunnosta (3,3 ms) säätövälein. ADC-keskeytys vie noin 4 % suorittimesta, eikä sitä lasketa pääsilmukan kuormaan.
+
+**Hinta:** asettuminen on hieman hitaampi (1,7 s vs. 0,5 s), ja suotimen aikavakio on noin 1,6 s. Valaistukselle tämä ei näy, koska muutos tehdään joka tapauksessa pehmeästi.

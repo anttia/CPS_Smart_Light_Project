@@ -31,7 +31,7 @@
 #include <Wire.h>
 #include <Adafruit_INA219.h>
 
-#define NUM_LEDS        39      // sama kuin luxlampussa
+#define NUM_LEDS        35      // sama kuin luxlampussa: nauha on leikattu 35 LEDin mittaiseksi
 #define INA_ADDR        0x40
 #define DATA_LEDS       5       // datatestissä näin monta ensimmäistä LEDiä täysin valkoisena
 #define LIGHT_LEVEL     60      // valkoisen taso (0–255) valoanturin testissä
