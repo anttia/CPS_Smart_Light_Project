@@ -91,6 +91,10 @@ DEFAULT_TARGET = 150     # tavoite valoanturin yksiköissä
 TARGET_MAX = ADC_MAX     # liukusäätimen yläraja: anturin koko alue, jotta valon saa päälle
                          # kirkkaassakin huoneessa (tavoite yli saavutettavan = täysi kirkkaus)
 ANIM_S = 10.0            # animaation kesto (sama kuin firmwaren LAMP_ANIM_MS)
+MAX_POWER_W = 3.16       # nauhan teho täydellä kirkkaudella (100 %), mitattu INA219:llä
+                         # 9.12.2026 skriptillä validointi/mittaa_maksimiteho.py (35 LEDiä,
+                         # virtabudjetti 900 mA): kulutuksen vertailukohta, ks. --max-power
+DEMO_MAX_POWER_W = 4.22  # demotilan simuloitu nauha täydellä kirkkaudella (DemoSim: 859 mA × 4,91 V)
 CONTROL_PORT = 47219     # paikallinen portti, josta dashboard ottaa vastaan "stop"-käskyn
 STOP_WAIT_S = 10         # kuinka kauan "stop" odottaa dashboardin sulkeutumista
 LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mittaukset")
@@ -142,6 +146,8 @@ class State:
         self.firmware = None         # firmwaren käännösaika (V-rivi) tai None
         self.error = None            # näkyvä virheilmoitus tai None
         self.energy_mwh = 0.0
+        self.energy_dur_s = 0.0      # aika, jolta energia_mwh on integroitu (s): katkot eivät kuulu siihen
+        self.max_power_w = MAX_POWER_W   # vertailukohta: nauha täydellä kirkkaudella koko ajan
         self._last_power_t = None
 
         self.desired = DEFAULT_TARGET  # liukusäätimen tavoite (valoanturin yksiköissä)
@@ -177,6 +183,7 @@ class State:
             self._add_to_bucket(t, sample, power, dt, energy)
             if not history:
                 self.energy_mwh += energy
+                self.energy_dur_s += dt
                 self.latest = sample
                 self.last_data = t
             if sample["pir"]:
@@ -302,7 +309,8 @@ class State:
             return dict(view=self._view(now), range_s=self.range_s, latest=self.latest,
                         last_seen=self.last_seen, last_data=self.last_data,
                         connected_at=self.connected_at, status=self.status, error=self.error,
-                        energy_mwh=self.energy_mwh, desired=self.desired)
+                        energy_mwh=self.energy_mwh, energy_dur_s=self.energy_dur_s,
+                        max_power_w=self.max_power_w, desired=self.desired)
 
 
 def new_link_stats():
@@ -721,6 +729,20 @@ def fmt_energy(mwh):
     return f"{fmt_num(mwh / 1000, 2)} Wh" if mwh >= 1000 else f"{fmt_num(mwh, 1)} mWh"
 
 
+def fmt_duration(seconds):
+    minutes = int(seconds // 60)
+    if minutes >= 60:
+        return f"{minutes // 60} h {minutes % 60:02d} min"
+    return f"{minutes} min {int(seconds % 60):02d} s"
+
+
+def energy_share(energy_mwh, dur_s, max_power_w):
+    """Kulutettu energia prosentteina siitä, minkä nauha kuluttaisi täydellä kirkkaudella
+    saman ajan. None, jos vertailukohtaa ei vielä ole."""
+    full_mwh = max_power_w * 1000 * dur_s / 3600
+    return 100 * energy_mwh / full_mwh if full_mwh > 0 else None
+
+
 def set_time_axis(axes, span, now):
     """Lyhyellä aikavälillä sekunnit nykyhetkestä, pitkillä kellonajat tasaväleillä."""
     step = TICK_STEP[span]
@@ -795,6 +817,14 @@ def build_figure(state):
     art["light"] = ax_info.text(0.0, 0.38, "", fontsize=12, color=TEXT, transform=ax_info.transAxes)
     art["power_text"] = ax_info.text(0.0, 0.14, "", fontsize=12, color=TEXT, transform=ax_info.transAxes)
     art["status"] = ax_info.text(0.0, -0.08, "", fontsize=9, color=MUTED, transform=ax_info.transAxes)
+    # Kulutettu energia isolla oikeaan yläkulmaan ja sen osuus täyden kirkkauden kulutuksesta.
+    # Samat rivit kuin vasemman reunan teksteillä; vasemmat rivit ulottuvat noin 70 %:iin leveydestä.
+    art["energy_big"] = ax_info.text(1.0, 0.88, "", ha="right", fontsize=24, fontweight="bold",
+                                     color=POWER_COLOR, transform=ax_info.transAxes)
+    art["energy_share"] = ax_info.text(1.0, 0.62, "", ha="right", fontsize=14, fontweight="bold",
+                                       color=TEXT, transform=ax_info.transAxes)
+    art["energy_note"] = ax_info.text(1.0, 0.38, "", ha="right", fontsize=9, color=MUTED,
+                                      transform=ax_info.transAxes)
 
     # Valoanturi ja tavoite (vasen akseli), LED-kirkkaus (oikea akseli)
     style_axis(ax)
@@ -1002,12 +1032,20 @@ def make_updater(state, ax, ax_b, ax_p, art):
             else:
                 art["power_text"].set_text(
                     f"Voltage: {fmt_num(latest['mv'] / 1000, 2)} V    Current: {latest['ma']} mA    "
-                    f"Power: {fmt_num(latest['mw'] / 1000, 2)} W    "
-                    f"Energy since start: {fmt_energy(s['energy_mwh'])}")
+                    f"Power: {fmt_num(latest['mw'] / 1000, 2)} W")
         else:
             art["mode"].set_text("")
             art["light"].set_text("Light: –")
             art["power_text"].set_text("")
+        share = energy_share(s["energy_mwh"], s["energy_dur_s"], s["max_power_w"])
+        art["energy_big"].set_text(fmt_energy(s["energy_mwh"]))
+        if share is None:
+            art["energy_share"].set_text("– % of max")
+            art["energy_note"].set_text("energy since start")
+        else:
+            art["energy_share"].set_text(f"{fmt_num(share, 1)} % of max")
+            art["energy_note"].set_text(f"max = {fmt_num(s['max_power_w'], 2)} W × "
+                                        f"{fmt_duration(s['energy_dur_s'])}")
         firmware = state.firmware
         art["status"].set_text(s["status"] + (f"    Firmware built: {firmware}" if firmware else ""))
 
@@ -1140,6 +1178,9 @@ def main():
                         help="seconds without motion before the lamp turns off (1–3600, default 60)")
     parser.add_argument("--refresh", "--paivitys", dest="paivitys", type=float, default=UPDATE_S,
                         help=f"view refresh interval in seconds (0.2–60, default {UPDATE_S:g})")
+    parser.add_argument("--max-power", type=float,
+                        help=f"strip power at full brightness in watts, the reference for the energy "
+                             f"share (default {MAX_POWER_W:g}, measured; demo {DEMO_MAX_POWER_W:g})")
     parser.add_argument("--ki", type=int, help="controller gain 1–50 (default: the Arduino's own, 3)")
     parser.add_argument("--log", help="CSV file for the received data "
                         "(default mittaukset/mittaus_<time>.csv, in demo mode mittaukset/demo_<time>.csv)")
@@ -1160,6 +1201,8 @@ def main():
         sys.exit("--refresh must be 0.2–60 seconds")
     if args.ki is not None and not 1 <= args.ki <= 50:
         sys.exit("--ki must be 1–50")
+    if args.max_power is not None and not 0 < args.max_power <= 50:
+        sys.exit("--max-power must be 0–50 W")
 
     state = State()
     if not start_control_server(state):
@@ -1168,6 +1211,7 @@ def main():
     state.hold_s = args.pitoaika
     state.warn_s = args.varoitus
     state.ki = args.ki
+    state.max_power_w = args.max_power or (DEMO_MAX_POWER_W if args.demo else MAX_POWER_W)
     now = time.time()
     sim = None
     if args.demo:
