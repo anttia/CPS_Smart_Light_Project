@@ -12,7 +12,7 @@
 #include <avr/io.h>
 #include <util/delay.h>
 
-#define NUM_LEDS          39     // nauhan LEDien määrä
+#define NUM_LEDS          35     // nauhan LEDien määrä (nauha leikattu 35 LEDin mittaiseksi)
 #define CURRENT_LIMIT_MA  900    // 900 = USB-breakout ja laturi (vähintään 1 A); 350 = virta Arduinon 5V-pinnistä
 #define ON_MS             500    // välähdyksen kesto
 #define OFF_MS            500    // tauko välähdysten välissä
