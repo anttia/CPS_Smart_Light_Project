@@ -1,57 +1,59 @@
 #!/usr/bin/env python3
-"""Luxlampun PC-dashboard.
+"""Lux lamp PC dashboard.
 
-Lukee Arduinolta USB-sarjaportin kautta rivejä muodossa
-    pir,valo,kirkkaus,tavoite,tila,jannite_mV,virta_mA,teho_mW,numero*HH   (firmware/luxlamppu)
-missä numero kasvaa joka rivillä ja HH on tarkistussumma (kaikkien '*'-merkkiä edeltävien
-tavujen XOR). Rivi, jonka summa ei täsmää, hylätään, ja numeroiden aukoista lasketaan
-kadonneet rivit. Tulokset näkyvät System-välilehdellä. Ymmärtää myös muodot
-    pir,valo,kirkkaus,tavoite,tila,jannite_mV,virta_mA,teho_mW
-tai vanhemmissa muodoissa
-    pir,valo,kirkkaus,jannite_mV,virta_mA,teho_mW
-    pir,valo                                                      (firmware/valo_liike_usb)
-ja näyttää:
-  - milloin ihminen on viimeksi havaittu ja lampun tilan
-  - valoanturin arvon, tavoitteen ja LED-nauhan kirkkauden kaaviona
-  - INA219:n mittaaman jännitteen, virran ja tehon sekä kertyneen energian
+Reads lines from the Arduino over the USB serial port in the form
+    pir,light,brightness,target,state,voltage_mV,current_mA,power_mW,seq*HH   (firmware/lux_lamp)
+where seq grows on every line and HH is a checksum (the XOR of all bytes before the '*'
+character). A line whose sum does not match is rejected, and lost lines are counted from the
+gaps in the sequence numbers. The results are shown on the System tab. Also understands the forms
+    pir,light,brightness,target,state,voltage_mV,current_mA,power_mW
+or in older forms
+    pir,light,brightness,voltage_mV,current_mA,power_mW
+    pir,light                                                     (firmware/light_motion_usb)
+and shows:
+  - when a person was last detected and the lamp's state
+  - the light sensor value, the target and the LED strip brightness as a chart
+  - the voltage, current and power measured by the INA219, and the accumulated energy
 
-Kaavioiden aikavälin voi valita painikkeilla (2 min – 12 h). Pitkillä aikaväleillä
-näytetään 10 sekunnin jaksojen keskiarvot, ja tehokaaviossa vaalea alue näyttää
-jakson pienimmän ja suurimman tehon. Tehokaaviossa on lisäksi liukuva keskiarvo, jonka
-ikkuna kasvaa aikavälin mukana (2 min: 10 s, 15 min: 1 min, 1 h: 5 min, 3 h: 15 min,
-12 h: 1 h), jotta tehon trendi erottuu PWM:n ja säädön aiheuttamasta vaihtelusta. Dashboard lataa käynnistyessään edellisten
-12 tunnin mittaukset kansion dashboard/mittaukset mittaus_*.csv-tiedostoista, joten
-historia säilyy, vaikka dashboard käynnistetään uudelleen.
+The charts' time range can be chosen with buttons (2 min – 12 h). For long time ranges
+the means of 10-second periods are shown, and in the power chart a light band shows the
+smallest and largest power of the period. The power chart also has a moving average whose
+window grows with the time range (2 min: 10 s, 15 min: 1 min, 1 h: 5 min, 3 h: 15 min,
+12 h: 1 h), so that the power trend stands out from the variation caused by PWM and the control.
+At start-up the dashboard loads the previous 12 hours of measurements from the
+dashboard/measurements/measurement_*.csv files, so the history is kept even when the
+dashboard is restarted.
 
-Liukusäädin asettaa tavoitteen valoanturin yksiköissä: Arduino säätää LED-nauhan
-kirkkautta niin, että anturin lukema pysyy tavoitteessa. Dashboard lähettää
-tavoitteen (T), pitoajan (H) ja tarvittaessa säätimen kertoimen (K) aina, kun
-yhteys avataan, ja uudelleen, jos Arduinon ilmoittama tavoite ei vastaa liukusäädintä.
+The slider sets the target in light sensor units: the Arduino adjusts the LED strip's
+brightness so that the sensor reading stays at the target. The dashboard sends the
+target (T), the hold time (H) and, if given, the controller gain (K) every time the
+connection is opened, and again if the target reported by the Arduino does not match the slider.
 
-Käyttöliittymä on englanniksi. Ikkunassa on kaksi välilehteä: "Lamp" näyttää yllä kuvatut kaaviot. "System"
-näyttää firmwaren omat ajoitusmittarit: dashboard kytkee ne päälle komennolla D,1, ja
-Arduino lähettää kerran sekunnissa rivin
-    #diag,tikit,ohitetut,suurin_viive_us,kuorma_promillea[,pir_liikkeet,pir_viive_max_us]
-Välilehdellä näkyvät suoritinkuorma ja suurin viive tikistä työhön ajan funktiona,
-ohitetut tikit, PIR:n viive (jos firmware mittaa sen), telemetrian tahti ja firmwaren versio.
+The window has two tabs: "Lamp" shows the charts described above. "System"
+shows the firmware's own timing metrics: the dashboard turns them on with the command D,1, and
+the Arduino sends once a second the line
+    #diag,ticks,missed,max_latency_us,load_permille[,pir_events,pir_latency_max_us]
+The tab shows the CPU load and the largest latency from tick to work over time,
+the missed ticks, the PIR latency (if the firmware measures it), the telemetry rate and the
+firmware version.
 
-Jos sarjaporttia ei saada auki tai data lakkaa tulemasta, dashboard näyttää siitä
-punaisen ilmoituksen ja yrittää yhdistää uudelleen automaattisesti.
+If the serial port cannot be opened or the data stops coming, the dashboard shows a red
+notice about it and tries to reconnect automatically.
 
-Kaikki vastaanotettu data tallentuu myös CSV-tiedostoon.
+All received data is also saved to a CSV file.
 
-Käyttö:
+Usage:
     pip install pyserial matplotlib
-    python dashboard.py                 # etsii Arduinon sarjaportin automaattisesti
-    python dashboard.py --port COM3     # tai portti käsin (Linux: /dev/ttyACM0)
-    python dashboard.py --demo          # testidata ilman Arduinoa (3 h valmiina historiana)
-    python dashboard.py --ei-historiaa  # älä lataa aiempia mittauksia
-    python dashboard.py --pitoaika 20   # lyhyt pitoaika testiin (oletus 60 s)
-    python dashboard.py stop            # sulje käynnissä oleva dashboard (vapauttaa sarjaportin)
+    python dashboard.py                 # finds the Arduino's serial port automatically
+    python dashboard.py --port COM3     # or the port by hand (Linux: /dev/ttyACM0)
+    python dashboard.py --demo          # test data without an Arduino (3 h of ready-made history)
+    python dashboard.py --no-history    # do not load earlier measurements
+    python dashboard.py --hold-time 20  # short hold time for testing (default 60 s)
+    python dashboard.py stop            # close the running dashboard (frees the serial port)
 
-Käynnissä oleva dashboard kuuntelee pysäytyskäskyä paikallisessa TCP-portissa
-CONTROL_PORT (vain 127.0.0.1). "stop" odottaa, kunnes dashboard on sulkeutunut,
-joten sen jälkeen sarjaportti on vapaa esimerkiksi firmwaren lataamiseen.
+A running dashboard listens for a stop command on the local TCP port
+CONTROL_PORT (127.0.0.1 only). "stop" waits until the dashboard has closed,
+so after it the serial port is free, for example for uploading firmware.
 """
 import argparse
 import bisect
@@ -72,42 +74,42 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 from matplotlib.widgets import Button, Slider
 
-RAW_S = 900              # raakadata (5 näytettä/s) säilytetään näin pitkältä ajalta
-RAW_GAP_S = 2.0          # tätä pidempi tauko raakadatassa katkaisee käyrän
-LONG_S = 12 * 3600       # pitkä historia 10 s:n jaksoina
-BUCKET_S = 10            # pitkän historian jakson pituus
+RAW_S = 900              # raw data (5 samples/s) is kept for this long
+RAW_GAP_S = 2.0          # a pause in the raw data longer than this breaks the curve
+LONG_S = 12 * 3600       # long history in 10 s periods
+BUCKET_S = 10            # period length of the long history
 RANGES = [("2 min", 120), ("15 min", 900), ("1 h", 3600), ("3 h", 3 * 3600), ("12 h", 12 * 3600)]
-TICK_STEP = {120: 20, 900: 120, 3600: 600, 3 * 3600: 1800, 12 * 3600: 7200}   # aika-akselin jako (s)
-MA_WINDOW = {120: 10, 900: 60, 3600: 300, 3 * 3600: 900, 12 * 3600: 3600}  # tehon liukuvan keskiarvon ikkuna (s)
+TICK_STEP = {120: 20, 900: 120, 3600: 600, 3 * 3600: 1800, 12 * 3600: 7200}   # time axis tick spacing (s)
+MA_WINDOW = {120: 10, 900: 60, 3600: 300, 3 * 3600: 900, 12 * 3600: 3600}  # window of the power moving average (s)
 LONG_KEYS = ("t", "light", "bright", "pir", "pmean", "pmin", "pmax", "energy", "dur")
 ADC_MAX = 1023
-UPDATE_S = 2.0           # näkymän päivitysväli (--paivitys): koko kuvan piirto vie ~200 ms, joten
-                         # tiheä päivitys varaa käyttöliittymän (data tallentuu silti 5 kertaa sekunnissa)
-NO_DATA_S = 3           # näin pitkä tauko datassa näytetään virheenä
-RETRY_S = 2              # kuinka usein porttia yritetään avata uudelleen
-SEND_MIN_INTERVAL_S = 0.15   # liukusäätimen komentoja korkeintaan tällä välillä
-RESEND_S = 1.0           # komento lähetetään uudelleen, jos Arduino ei ole ottanut sitä käyttöön
-DEFAULT_TARGET = 150     # tavoite valoanturin yksiköissä
-TARGET_MAX = ADC_MAX     # liukusäätimen yläraja: anturin koko alue, jotta valon saa päälle
-                         # kirkkaassakin huoneessa (tavoite yli saavutettavan = täysi kirkkaus)
-ANIM_S = 10.0            # animaation kesto (sama kuin firmwaren LAMP_ANIM_MS)
-MAX_POWER_W = 3.16       # nauhan teho täydellä kirkkaudella (100 %), mitattu INA219:llä
-                         # 9.12.2026 skriptillä validointi/mittaa_maksimiteho.py (35 LEDiä,
-                         # virtabudjetti 900 mA): kulutuksen vertailukohta, ks. --max-power
-DEMO_MAX_POWER_W = 4.22  # demotilan simuloitu nauha täydellä kirkkaudella (DemoSim: 859 mA × 4,91 V)
-CONTROL_PORT = 47219     # paikallinen portti, josta dashboard ottaa vastaan "stop"-käskyn
-STOP_WAIT_S = 10         # kuinka kauan "stop" odottaa dashboardin sulkeutumista
-LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mittaukset")
-                         # mittauslokit (mittaus_*.csv, demo_*.csv) dashboardin alakansiossa,
-                         # riippumatta siitä, mistä kansiosta dashboard käynnistetään
-DIAG_WINDOW_S = 600      # Järjestelmä-välilehden kaavioiden aikaväli (10 min)
-DIAG_STALE_S = 5         # näin kauan ilman #diag-riviä: firmware ei lähetä niitä
-TICK_MS = 10             # firmwaren Timer1-tikki
+UPDATE_S = 2.0           # view refresh interval (--refresh): drawing the whole figure takes ~200 ms, so
+                         # frequent refreshes tie up the UI (the data is still saved 5 times a second)
+NO_DATA_S = 3           # a pause in the data this long is shown as an error
+RETRY_S = 2              # how often reopening the port is tried
+SEND_MIN_INTERVAL_S = 0.15   # slider commands at most this often
+RESEND_S = 1.0           # the command is resent if the Arduino has not taken it into use
+DEFAULT_TARGET = 150     # target in light sensor units
+TARGET_MAX = ADC_MAX     # the slider's upper limit: the sensor's whole range, so that the light can be turned on
+                         # even in a bright room (a target above what is reachable = full brightness)
+ANIM_S = 10.0            # animation duration (same as the firmware's LAMP_ANIM_MS)
+MAX_POWER_W = 3.16       # the strip's power at full brightness (100 %), measured with the INA219
+                         # on 9.12.2026 with the script validation/measure_max_power.py (35 LEDs,
+                         # current budget 900 mA): the reference for consumption, see --max-power
+DEMO_MAX_POWER_W = 4.22  # demo mode's simulated strip at full brightness (DemoSim: 859 mA × 4.91 V)
+CONTROL_PORT = 47219     # local port on which the dashboard accepts the "stop" command
+STOP_WAIT_S = 10         # how long "stop" waits for the dashboard to close
+LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "measurements")
+                         # measurement logs (measurement_*.csv, demo_*.csv) in a subfolder of the dashboard,
+                         # regardless of the folder the dashboard is started from
+DIAG_WINDOW_S = 600      # time range of the System tab's charts (10 min)
+DIAG_STALE_S = 5         # this long without a #diag line: the firmware does not send them
+TICK_MS = 10             # the firmware's Timer1 tick
 LOAD_COLOR = "#38bdf8"
 LATENCY_COLOR = "#fbbf24"
 STATE_NAMES = {0: "off (no motion)", 1: "control", 2: "fade-out animation", 3: "fade-in animation"}
 
-# Tumma teema
+# Dark theme
 BG = "#111418"
 PANEL = "#181c22"
 TEXT = "#e6e9ef"
@@ -120,57 +122,57 @@ TARGET_COLOR = "#34d399"
 MOTION_COLOR = "#f59e0b"
 ERROR_BG = "#5c1a1a"
 ERROR_EDGE = "#ef4444"
-ACTIVE = "#24508a"       # valitun aikavälin painike
+ACTIVE = "#24508a"       # button of the selected time range
 
 
 class State:
-    """Viimeisimmät mittaukset ja ohjaus, jaettu lukijasäikeen ja käyttöliittymän kesken."""
+    """The latest measurements and control, shared between the reader thread and the UI."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.times = deque()
         self.light = deque()
         self.pir = deque()
-        self.bright = deque()        # Arduinon ilmoittama kirkkaus (%) tai None
-        self.power = deque()         # teho (mW) tai None
-        self.energy_s = deque()      # näytteen energia (mWh)
-        self.dur_s = deque()         # aika, jolta näytteen teho integroitiin (s)
-        self.range_s = RANGES[0][1]  # kaavioiden aikaväli
-        self.long = {k: deque() for k in LONG_KEYS}   # 10 s:n jaksojen keskiarvot
-        self._bucket = None          # keskeneräinen jakso
-        self.latest = None           # viimeisin näyte (dict)
-        self.last_seen = None        # time.time() viimeisestä liikkeestä
-        self.last_data = None        # time.time() viimeisestä kelvollisesta rivistä
+        self.bright = deque()        # brightness reported by the Arduino (%) or None
+        self.power = deque()         # power (mW) or None
+        self.energy_s = deque()      # the sample's energy (mWh)
+        self.dur_s = deque()         # time over which the sample's power was integrated (s)
+        self.range_s = RANGES[0][1]  # the charts' time range
+        self.long = {k: deque() for k in LONG_KEYS}   # means of 10 s periods
+        self._bucket = None          # unfinished period
+        self.latest = None           # latest sample (dict)
+        self.last_seen = None        # time.time() of the latest motion
+        self.last_data = None        # time.time() of the latest valid line
         self.connected_at = None
         self.status = "Waiting for data..."
-        self.firmware = None         # firmwaren käännösaika (V-rivi) tai None
-        self.error = None            # näkyvä virheilmoitus tai None
+        self.firmware = None         # the firmware's build time (V line) or None
+        self.error = None            # visible error notice or None
         self.energy_mwh = 0.0
-        self.energy_dur_s = 0.0      # aika, jolta energia_mwh on integroitu (s): katkot eivät kuulu siihen
-        self.max_power_w = MAX_POWER_W   # vertailukohta: nauha täydellä kirkkaudella koko ajan
+        self.energy_dur_s = 0.0      # time over which energy_mwh has been integrated (s): gaps are not included
+        self.max_power_w = MAX_POWER_W   # reference: the strip at full brightness all the time
         self._last_power_t = None
 
-        self.desired = DEFAULT_TARGET  # liukusäätimen tavoite (valoanturin yksiköissä)
-        self.hold_s = 60             # pitoaika sekunteina
-        self.warn_s = 15             # varoitusvärin kesto ennen sammumista (0 = ei varoitusta)
-        self.ki = None               # säätimen kerroin; None = Arduinon oletus
-        self.last_sent = None        # viimeksi lähetetty tavoite
+        self.desired = DEFAULT_TARGET  # the slider's target (in light sensor units)
+        self.hold_s = 60             # hold time in seconds
+        self.warn_s = 15             # duration of the warning colour before turning off (0 = no warning)
+        self.ki = None               # controller gain; None = the Arduino's default
+        self.last_sent = None        # the target sent last
         self.last_send_t = 0.0
-        self.need_config = False     # uusi yhteys: lähetä kaikki asetukset
-        self.write = None            # funktio, joka lähettää rivin Arduinolle
-        self.stop_requested = threading.Event()   # "dashboard.py stop" pyysi sulkemaan
-        self.diag = deque(maxlen=3600)  # (aika, tikit, ohitetut, viive_us, kuorma_pm, pir_n, pir_viive_us)
-        self.link = new_link_stats()     # viestiyhteyden laskurit (tarkistussumma ja numero)
+        self.need_config = False     # new connection: send all settings
+        self.write = None            # function that sends a line to the Arduino
+        self.stop_requested = threading.Event()   # "dashboard.py stop" asked to close
+        self.diag = deque(maxlen=3600)  # (time, ticks, missed, latency_us, load_pm, pir_n, pir_latency_us)
+        self.link = new_link_stats()     # serial link counters (checksum and sequence number)
 
     def add(self, t, sample, history=False):
-        """Lisää näytteen. history=True: näyte on ladattu aiemmasta mittauksesta, joten se
-        ei ole viimeisin lukema eikä kasvata tämän käynnistyksen energiaa."""
+        """Adds a sample. history=True: the sample is loaded from an earlier measurement, so it
+        is not the latest reading and does not add to this run's energy."""
         with self.lock:
             power = sample["mw"] if sample["mw"] is not None and sample["mw"] >= 0 else None
             dt = energy = 0.0
             if power is not None:
                 if self._last_power_t is not None:
-                    dt = max(0.0, min(t - self._last_power_t, 2.0))   # katkon yli ei integroida
+                    dt = max(0.0, min(t - self._last_power_t, 2.0))   # no integration across a gap
                     energy = power * dt / 3600.0
                 self._last_power_t = t
             self.times.append(t)
@@ -234,7 +236,7 @@ class State:
             self.range_s = span
 
     def _view(self, now):
-        """Valitun aikavälin data: raakadata lyhyille, 10 s:n jaksot pitkille aikaväleille."""
+        """Data of the selected time range: raw data for short, 10 s periods for long time ranges."""
         span = self.range_s
         if span <= RAW_S:
             times = list(self.times)
@@ -257,12 +259,12 @@ class State:
         with self.lock:
             self.status = status
             self.error = error
-            self.firmware = None     # Arduino käynnistyy uudelleen ja lähettää V-rivin
+            self.firmware = None     # the Arduino restarts and sends a V line
             self.connected_at = time.time() if connected else None
             self.write = write
-            self.last_sent = None             # uusi yhteys: asetukset lähetetään uudelleen
+            self.last_sent = None             # new connection: the settings are sent again
             self.need_config = connected
-            self.link = new_link_stats()       # Arduino käynnistyy uudelleen: numerointi alkaa alusta
+            self.link = new_link_stats()       # the Arduino restarts: the numbering starts over
 
     def set_desired(self, value):
         with self.lock:
@@ -273,7 +275,7 @@ class State:
             self.diag.append((t,) + diag)
 
     def system_snapshot(self, now):
-        """Järjestelmä-välilehden tiedot: #diag-rivit ja telemetrian tahti."""
+        """Data for the System tab: #diag lines and the telemetry rate."""
         with self.lock:
             diag = [d for d in self.diag if d[0] >= now - DIAG_WINDOW_S]
             recent = sum(1 for t in reversed(self.times) if t >= now - 10)
@@ -281,12 +283,12 @@ class State:
                         connected_at=self.connected_at, rate=recent / 10.0, link=dict(self.link))
 
     def count_frame(self, status, seq=None):
-        """Kirjaa vastaanotetun rivin: status "ok", "bad" (tarkistussumma ei täsmää) tai
-        "plain" (vanha muoto ilman tarkistussummaa). Numeron aukko = kadonneita rivejä."""
+        """Records a received line: status "ok", "bad" (checksum does not match) or
+        "plain" (old format without a checksum). A gap in the numbers = lost lines."""
         with self.lock:
             link = self.link
             if status == "bad":
-                if link["synced"]:            # käynnistyksen roskatavuja ennen ensimmäistä ehjää riviä ei lasketa
+                if link["synced"]:            # start-up garbage bytes before the first intact line are not counted
                     link["bad"] += 1
                 return
             link["synced"] = True
@@ -300,7 +302,7 @@ class State:
                 link["last_seq"] = seq
 
     def restart_numbering(self):
-        """Arduino käynnistyi uudelleen (V-rivi): numerointi alkaa nollasta, ei aukkoa."""
+        """The Arduino restarted (V line): the numbering starts from zero, no gap."""
         with self.lock:
             self.link["last_seq"] = None
 
@@ -318,7 +320,7 @@ def new_link_stats():
 
 
 def frame_xor(text):
-    """Tarkistussumma kuten firmwaren protocol.h: kaikkien tavujen XOR."""
+    """Checksum as in the firmware's protocol.h: the XOR of all bytes."""
     x = 0
     for b in text.encode("ascii", errors="replace"):
         x ^= b
@@ -326,7 +328,7 @@ def frame_xor(text):
 
 
 def split_frame(line):
-    """'data*HH' -> (data, "ok" | "bad"); rivi ilman tarkistussummaa -> (rivi, "plain")."""
+    """'data*HH' -> (data, "ok" | "bad"); a line without a checksum -> (line, "plain")."""
     line = line.strip()
     data, star, checksum = line.rpartition("*")
     if not star:
@@ -339,7 +341,7 @@ def split_frame(line):
 
 
 def make_frame(sample, seq):
-    """Telemetriarivi samassa muodossa kuin firmware lähettää (demo ja testit)."""
+    """Telemetry line in the same format as the firmware sends (demo and tests)."""
     data = ",".join(str(v) for v in (sample["pir"], sample["light"], sample["bright"],
                                      sample["target"], sample["state"], sample["mv"],
                                      sample["ma"], sample["mw"], seq))
@@ -347,10 +349,10 @@ def make_frame(sample, seq):
 
 
 def parse_line(line):
-    """Palauttaa näytteen (dict) tai None, jos rivi on vajaa tai rikki."""
+    """Returns a sample (dict), or None if the line is incomplete or broken."""
     parts = line.strip().split(",")
     seq = None
-    if len(parts) == 9:                   # viimeinen kenttä on rivin numero
+    if len(parts) == 9:                   # the last field is the line's sequence number
         seq = parts.pop()
         if not seq.isdigit() or int(seq) > 255:
             return None
@@ -382,8 +384,8 @@ def parse_line(line):
 
 
 def parse_diag(line):
-    """'#diag,1200,0,12,41[,3,152]' -> (tikit, ohitetut, viive_us, kuorma_pm, pir_n, pir_viive_us).
-    PIR-kentät ovat None, jos firmware ei lähetä niitä. Rikkinäinen rivi -> None."""
+    """'#diag,1200,0,12,41[,3,152]' -> (ticks, missed, latency_us, load_pm, pir_n, pir_latency_us).
+    The PIR fields are None if the firmware does not send them. A broken line -> None."""
     parts = line.strip().split(",")
     if parts[0] != "#diag" or len(parts) not in (5, 7):
         return None
@@ -397,7 +399,7 @@ def parse_diag(line):
 
 
 def explain_open_error(port, message):
-    """Muuttaa pyserialin virheilmoituksen ohjeeksi käyttäjälle."""
+    """Turns pyserial's error message into advice for the user."""
     text = message.lower()
     if "access is denied" in text or "busy" in text or "errno 16" in text:
         return (f"Cannot open serial port {port}: it is in use by another program.\n"
@@ -413,7 +415,7 @@ def explain_open_error(port, message):
 
 
 def find_port():
-    """Etsii todennäköisen Arduinon sarjaportin."""
+    """Finds the likely serial port of the Arduino."""
     from serial.tools import list_ports
     ports = list(list_ports.comports())
     for p in ports:
@@ -436,11 +438,11 @@ def log_sample(log, t, s):
 
 
 def process_line(state, raw, log):
-    """Käsittelee yhden Arduinolta tulleen rivin: versio, ajoitusmittarit tai telemetria."""
-    v = raw.find("V,")                    # alussa voi olla käynnistyksen roskatavuja
+    """Handles one line from the Arduino: version, timing metrics or telemetry."""
+    v = raw.find("V,")                    # there may be start-up garbage bytes at the beginning
     if v >= 0:
         with state.lock:
-            state.firmware = raw[v + 2:].strip()   # firmwaren käännösaika
+            state.firmware = raw[v + 2:].strip()   # the firmware's build time
         state.restart_numbering()
         return
     if raw.startswith("#diag"):
@@ -453,7 +455,7 @@ def process_line(state, raw, log):
     data, status = split_frame(raw)
     sample = parse_line(data) if status != "bad" else None
     if sample is None:
-        # Ehjä tarkistussumma mutta mahdoton sisältö lasketaan myös hylätyksi
+        # An intact checksum but impossible content is also counted as rejected
         state.count_frame("bad")
         return
     state.count_frame(status, sample["seq"])
@@ -492,7 +494,7 @@ def serial_reader(port, baud, state, log):
 
 
 def start_control_server(state):
-    """Kuuntelee pysäytyskäskyä. Palauttaa False, jos portti on jo toisen dashboardin käytössä."""
+    """Listens for the stop command. Returns False if the port is already used by another dashboard."""
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         srv.bind(("127.0.0.1", CONTROL_PORT))
@@ -514,14 +516,14 @@ def start_control_server(state):
                     elif command:
                         conn.sendall(b"unknown command\n")
                 except OSError:
-                    pass      # esim. "stop"-komennon tarkistusyhteys, joka sulkeutuu heti
+                    pass      # e.g. the "stop" command's check connection, which closes immediately
 
     threading.Thread(target=serve, daemon=True).start()
     return True
 
 
 def send_stop():
-    """Pyytää käynnissä olevaa dashboardia sulkeutumaan ja odottaa, että se on sulkeutunut."""
+    """Asks the running dashboard to close and waits until it has closed."""
     try:
         with socket.create_connection(("127.0.0.1", CONTROL_PORT), timeout=2) as conn:
             conn.sendall(b"stop\n")
@@ -532,7 +534,7 @@ def send_stop():
     if reply != "ok":
         print(f"Unexpected reply: {reply!r}")
         return 1
-    # Kun prosessi on sulkeutunut, portti ei enää ota yhteyksiä vastaan ja sarjaportti on vapaa
+    # Once the process has closed, the port no longer accepts connections and the serial port is free
     deadline = time.time() + STOP_WAIT_S
     while time.time() < deadline:
         try:
@@ -546,9 +548,9 @@ def send_stop():
 
 
 class DemoSim:
-    """Simuloitu lamppu: taustavalo vaihtelee (hidas vaihtelu ja nopea aaltoilu), ihminen
-    on välillä paikalla ja välillä poissa, ja lamppu säätää kirkkautta tavoitteeseen samalla
-    tavalla kuin Arduino."""
+    """Simulated lamp: the ambient light varies (slow variation and fast ripple), a person
+    is sometimes present and sometimes away, and the lamp adjusts the brightness to the target
+    in the same way as the Arduino."""
 
     def __init__(self, start):
         self.target, self.hold = DEFAULT_TARGET, 60.0
@@ -564,7 +566,7 @@ class DemoSim:
             self.hold = float(value)
 
     def step(self, now):
-        if now >= self.switch_at:              # ihminen lähtee tai palaa
+        if now >= self.switch_at:              # the person leaves or returns
             self.present = not self.present
             self.switch_at = now + (random.uniform(600, 2400) if self.present
                                     else random.uniform(300, 1500))
@@ -575,7 +577,7 @@ class DemoSim:
             self.last_motion = now
         if self.state == 1 and now - self.last_motion > self.hold:
             self.state, self.anim_start, self.anim_level = 2, now, self.level
-        elif self.state == 2 and pir:          # herääminen jatkuu samasta kohdasta
+        elif self.state == 2 and pir:          # the wake-up continues from the same point
             elapsed = min(now - self.anim_start, ANIM_S)
             self.state, self.anim_start = 3, now - (ANIM_S - elapsed)
         elif self.state == 0 and pir:
@@ -604,8 +606,8 @@ class DemoSim:
 
 
 def anim_fraction(phase, n=35, edge=0.4):
-    """Nauhan keskikirkkaus animaation vaiheessa 0–1 suhteessa animaation kirkkauteen
-    (sama muoto kuin firmwaren lamp_led_pm)."""
+    """The strip's mean brightness at animation phase 0–1 relative to the animation's brightness
+    (same shape as the firmware's lamp_led_pm)."""
     reach = phase * (1 + edge)
     total = 0.0
     for i in range(n):
@@ -624,13 +626,13 @@ def demo_reader(state, log, sim):
     while True:
         now = time.time()
         sample = sim.step(now)
-        process_line(state, make_frame(sample, seq), log)   # sama polku kuin sarjaportin riveillä
+        process_line(state, make_frame(sample, seq), log)   # same path as the serial port's lines
         seq = (seq + 1) % 256
-        if sample["pir"] and not last_pir:          # simuloitu PIR-viive liikkeen alussa
+        if sample["pir"] and not last_pir:          # simulated PIR latency at the start of motion
             pir_n += 1
             pir_max = max(pir_max, random.randint(50, 9500))
         last_pir = sample["pir"]
-        if now >= next_diag:                        # simuloitu #diag-rivi kerran sekunnissa
+        if now >= next_diag:                        # simulated #diag line once a second
             anim = sample["state"] in (2, 3)
             load = random.randint(250, 360) if anim else random.randint(35, 50)
             lat = random.randint(800, 2500) if anim else random.randint(12, 40)
@@ -640,7 +642,7 @@ def demo_reader(state, log, sim):
 
 
 def load_history(state, paths, now):
-    """Lataa aiempien mittausten viimeiset 12 tuntia CSV-tiedostoista. Palauttaa näytteiden määrän."""
+    """Loads the last 12 hours of earlier measurements from CSV files. Returns the number of samples."""
     def num(row, key):
         try:
             return int(row[key])
@@ -653,15 +655,15 @@ def load_history(state, paths, now):
             with open(path, newline="", encoding="utf-8") as f:
                 for row in csv.DictReader(f):
                     try:
-                        t = datetime.fromisoformat(row["aika"]).timestamp()
+                        t = datetime.fromisoformat(row["time"]).timestamp()
                     except (KeyError, TypeError, ValueError):
                         continue
                     if not now - LONG_S <= t <= now:
                         continue
-                    sample = dict(pir=num(row, "pir"), light=num(row, "valo"),
-                                  bright=num(row, "kirkkaus_pct"), target=num(row, "tavoite"),
-                                  state=num(row, "tila"), mv=num(row, "jannite_mV"),
-                                  ma=num(row, "virta_mA"), mw=num(row, "teho_mW"))
+                    sample = dict(pir=num(row, "pir"), light=num(row, "light"),
+                                  bright=num(row, "brightness_pct"), target=num(row, "target"),
+                                  state=num(row, "state"), mv=num(row, "voltage_mV"),
+                                  ma=num(row, "current_mA"), mw=num(row, "power_mW"))
                     if sample["pir"] is not None and sample["light"] is not None:
                         rows.append((t, sample))
         except (OSError, UnicodeDecodeError, csv.Error) as e:
@@ -673,7 +675,7 @@ def load_history(state, paths, now):
 
 
 def with_gaps(xs, ys, max_gap):
-    """Muuttaa None-arvot NaN:iksi ja lisää NaN-pisteen datan katkoihin, jotta käyrä katkeaa."""
+    """Turns None values into NaN and adds a NaN point at gaps in the data, so that the curve breaks."""
     out_x, out_y = [], []
     prev = None
     for x, y in zip(xs, ys):
@@ -687,16 +689,16 @@ def with_gaps(xs, ys, max_gap):
 
 
 def moving_average(xs, ys, window, max_gap):
-    """Keskitetty liukuva keskiarvo: jokaisen pisteen arvo on ikkunan [x - window/2, x + window/2]
-    pisteiden keskiarvo. Ikkuna ei ulotu datan katkon yli (väli > max_gap), joten katkon
-    molemmin puolin keskiarvo lasketaan vain oman jakson pisteistä. None-arvot ohitetaan."""
+    """Centred moving average: the value of each point is the mean of the points in the window
+    [x - window/2, x + window/2]. The window does not extend across a gap in the data (gap > max_gap), so on
+    both sides of a gap the mean is computed only from the points of its own segment. None values are skipped."""
     out = [None] * len(ys)
     start = 0
     while start < len(xs):
-        end = start + 1          # jakso xs[start:end], jossa ei ole katkoa
+        end = start + 1          # segment xs[start:end] that has no gap
         while end < len(xs) and xs[end] - xs[end - 1] <= max_gap:
             end += 1
-        sums, counts = [0.0], [0]   # kumulatiiviset summat jakson sisällä
+        sums, counts = [0.0], [0]   # cumulative sums within the segment
         for y in ys[start:end]:
             sums.append(sums[-1] + (y if y is not None else 0.0))
             counts.append(counts[-1] + (y is not None))
@@ -737,14 +739,14 @@ def fmt_duration(seconds):
 
 
 def energy_share(energy_mwh, dur_s, max_power_w):
-    """Kulutettu energia prosentteina siitä, minkä nauha kuluttaisi täydellä kirkkaudella
-    saman ajan. None, jos vertailukohtaa ei vielä ole."""
+    """The energy used as a percentage of what the strip would use at full brightness
+    over the same time. None if there is no reference yet."""
     full_mwh = max_power_w * 1000 * dur_s / 3600
     return 100 * energy_mwh / full_mwh if full_mwh > 0 else None
 
 
 def set_time_axis(axes, span, now):
-    """Lyhyellä aikavälillä sekunnit nykyhetkestä, pitkillä kellonajat tasaväleillä."""
+    """For a short time range seconds from now, for long ones clock times at even intervals."""
     step = TICK_STEP[span]
     if span <= 120:
         ticks = list(range(-span, 1, step))
@@ -768,8 +770,8 @@ def set_time_axis(axes, span, now):
 
 
 def warning_text(lamp_state, last_seen, state, now):
-    """Lähtölaskenta sammumiseen, kun nauha näyttää varoitusväriä (sama sääntö kuin firmwaren
-    lamp_warning: pitoajan viimeiset warn_s sekuntia ja koko sammumisanimaatio)."""
+    """Countdown to turning off while the strip shows the warning colour (same rule as the firmware's
+    lamp_warning: the last warn_s seconds of the hold time and the whole fade-out animation)."""
     if not state.warn_s:
         return ""
     if lamp_state == 2:
@@ -817,8 +819,8 @@ def build_figure(state):
     art["light"] = ax_info.text(0.0, 0.38, "", fontsize=12, color=TEXT, transform=ax_info.transAxes)
     art["power_text"] = ax_info.text(0.0, 0.14, "", fontsize=12, color=TEXT, transform=ax_info.transAxes)
     art["status"] = ax_info.text(0.0, -0.08, "", fontsize=9, color=MUTED, transform=ax_info.transAxes)
-    # Kulutettu energia isolla oikeaan yläkulmaan ja sen osuus täyden kirkkauden kulutuksesta.
-    # Samat rivit kuin vasemman reunan teksteillä; vasemmat rivit ulottuvat noin 70 %:iin leveydestä.
+    # The energy used in large text in the top right corner and its share of the full-brightness consumption.
+    # Same rows as the texts on the left; the left rows extend to about 70 % of the width.
     art["energy_big"] = ax_info.text(1.0, 0.88, "", ha="right", fontsize=24, fontweight="bold",
                                      color=POWER_COLOR, transform=ax_info.transAxes)
     art["energy_share"] = ax_info.text(1.0, 0.62, "", ha="right", fontsize=14, fontweight="bold",
@@ -826,7 +828,7 @@ def build_figure(state):
     art["energy_note"] = ax_info.text(1.0, 0.38, "", ha="right", fontsize=9, color=MUTED,
                                       transform=ax_info.transAxes)
 
-    # Valoanturi ja tavoite (vasen akseli), LED-kirkkaus (oikea akseli)
+    # Light sensor and target (left axis), LED brightness (right axis)
     style_axis(ax)
     (art["line"],) = ax.plot([], [], color=LIGHT_COLOR, linewidth=1.8, label="light sensor")
     art["target"] = ax.axhline(state.desired, color=TARGET_COLOR, linewidth=1.5, linestyle="--",
@@ -843,7 +845,7 @@ def build_figure(state):
                        Patch(color=MOTION_COLOR, alpha=0.3, label="motion detected")],
               loc="upper left", facecolor=PANEL, edgecolor=GRID, labelcolor=TEXT)
 
-    # INA219: teho
+    # INA219: power
     style_axis(ax_p)
     (art["power_line"],) = ax_p.plot([], [], color=POWER_COLOR, linewidth=1.0, alpha=0.45)
     (art["ma_line"],) = ax_p.plot([], [], color=POWER_COLOR, linewidth=2.2)
@@ -857,7 +859,7 @@ def build_figure(state):
                                              edgecolor=GRID, alpha=0.9))
     set_time_axis((ax, ax_p), state.range_s, time.time())
 
-    # Aikavälin valinta
+    # Time range selection
     fig.text(0.09, 0.124, "Time range", fontsize=10, color=TEXT, va="center")
     art["range_buttons"] = []
     for i, (label, span) in enumerate(RANGES):
@@ -867,7 +869,7 @@ def build_figure(state):
         b.label.set_fontsize(9)
         art["range_buttons"].append((b, span))
 
-    # Tavoitteen liukusäädin ja "käytä nykyistä lukemaa" -painike
+    # Target slider and the "use current reading" button
     ax_slider = fig.add_axes([0.17, 0.055, 0.5, 0.035], facecolor=PANEL)
     art["slider"] = Slider(ax_slider, "Target", 0, TARGET_MAX, valinit=state.desired, valstep=1,
                            color=TARGET_COLOR, track_color=GRID, initcolor="none")
@@ -880,7 +882,7 @@ def build_figure(state):
     fig.text(0.17, 0.012, "The slider sets the target in light sensor units. The Arduino adjusts the "
              "LED strip brightness until the sensor reading matches the target.", fontsize=8.5, color=MUTED)
 
-    # Virheilmoitus näkyy kaavioiden päällä vain, kun jokin on vialla
+    # The error notice is shown over the charts only when something is wrong
     art["error"] = fig.text(0.5, 0.5, "", ha="center", va="center", fontsize=13, fontweight="bold",
                             color="white", zorder=10, linespacing=1.6,
                             bbox=dict(boxstyle="round,pad=0.9", facecolor=ERROR_BG,
@@ -893,14 +895,14 @@ def connect_controls(state, art):
     def set_target(value):
         state.set_desired(value)
         now = time.time()
-        sync_settings(state, state.snapshot(now), now)   # heti, ei vasta seuraavalla päivityksellä
+        sync_settings(state, state.snapshot(now), now)   # immediately, not only at the next refresh
 
     art["slider"].on_changed(set_target)
 
     def use_current(_event):
         latest = state.snapshot(time.time())["latest"]
         if latest:
-            art["slider"].set_val(min(TARGET_MAX, latest["light"]))   # kutsuu myös set_target
+            art["slider"].set_val(min(TARGET_MAX, latest["light"]))   # also calls set_target
 
     art["button"].on_clicked(use_current)
 
@@ -916,15 +918,15 @@ def connect_controls(state, art):
 
 
 def sync_settings(state, snap, now):
-    """Lähettää tavoitteen Arduinolle, kunnes Arduino ilmoittaa käyttävänsä sitä.
-    Uuden yhteyden alussa lähetetään myös pitoaika ja säätimen kerroin."""
+    """Sends the target to the Arduino until the Arduino reports that it uses it.
+    At the start of a new connection the hold time and the controller gain are sent too."""
     latest = snap["latest"]
     if state.write is None or latest is None or latest["target"] is None:
         return
     want = snap["desired"]
     try:
         if state.need_config:
-            state.write("D,1")                # ajoitusmittarit Järjestelmä-välilehdelle
+            state.write("D,1")                # timing metrics for the System tab
             state.write(f"H,{state.hold_s}")
             state.write(f"W,{state.warn_s}")
             if state.ki is not None:
@@ -938,12 +940,12 @@ def sync_settings(state, snap, now):
             state.write(f"T,{want}")
             state.last_sent = want
             state.last_send_t = now
-    except Exception:     # yhteys katkesi juuri; lukijasäie ilmoittaa siitä
+    except Exception:     # the connection was just lost; the reader thread reports it
         pass
 
 
 def update_power_legend(ax_p, art, buckets, window):
-    """Tehokaavion selite: tehdään uudelleen vain, kun aikaväli vaihtuu."""
+    """Legend of the power chart: rebuilt only when the time range changes."""
     key = (buckets, window)
     if art["power_legend_key"] == key:
         return
@@ -970,7 +972,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
         rel = [t - now for t in v["t"]]
         gap = v["gap"]
 
-        # Valoanturi, tavoite ja LED-kirkkaus
+        # Light sensor, target and LED brightness
         x, light = with_gaps(rel, v["light"], gap)
         art["line"].set_data(x, light)
         target = latest["target"] if latest and latest["target"] is not None else s["desired"]
@@ -980,7 +982,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
         art["bright_line"].set_data(*with_gaps(rel, v["bright"], gap))
         art["bright_line"].set_drawstyle("default" if v["buckets"] else "steps-post")
 
-        # Teho: pitkillä aikaväleillä keskiarvo ja vaihteluväli
+        # Power: for long time ranges the mean and the range
         to_w = lambda values: [None if p is None else p / 1000 for p in values]
         power_w = to_w(v["pmean"])
         x, pmean = with_gaps(rel, power_w, gap)
@@ -997,7 +999,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
             fills["band"] = ax_p.fill_between(x, lo, hi, color=POWER_COLOR, alpha=0.15, linewidth=0)
         update_power_legend(ax_p, art, v["buckets"], window)
         peaks = [p for p in (v["pmax"] if v["buckets"] else v["pmean"]) if p is not None]
-        ax_p.set_ylim(0, max(1.0, max(peaks, default=0) / 1000 * 1.5))   # tilaa selitteille
+        ax_p.set_ylim(0, max(1.0, max(peaks, default=0) / 1000 * 1.5))   # room for the legends
         energy, dur = sum(v["energy"]), sum(v["dur"])
         if dur > 0:
             art["power_stats"].set_text(
@@ -1006,7 +1008,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
         else:
             art["power_stats"].set_text("No power measurements in the visible range")
 
-        # Liike
+        # Motion
         x, pir = with_gaps(rel, v["pir"], gap)
         fills["motion"] = ax.fill_between(x, 0, top, where=[p == 1 for p in pir],
                                           step="mid" if v["buckets"] else "post",
@@ -1049,7 +1051,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
         firmware = state.firmware
         art["status"].set_text(s["status"] + (f"    Firmware built: {firmware}" if firmware else ""))
 
-        # Portti on auki, mutta dataa ei tule: väärä ohjelma, väärä nopeus tai kortti jumissa
+        # The port is open, but no data comes: wrong program, wrong speed or the board is stuck
         error = s["error"]
         if error is None and s["connected_at"] is not None:
             last = s["last_data"]
@@ -1066,7 +1068,7 @@ def make_updater(state, ax, ax_b, ax_p, art):
 
 
 def build_system_figure():
-    """Järjestelmä-välilehti: firmwaren ajoitusmittarit (#diag-rivit)."""
+    """System tab: the firmware's timing metrics (#diag lines)."""
     fig = Figure(figsize=(9.5, 9.2))
     ax_info, ax_load, ax_lat = fig.subplots(3, 1, gridspec_kw={"height_ratios": [1.6, 2.2, 2.2]})
     fig.patch.set_facecolor(BG)
@@ -1160,44 +1162,44 @@ def make_system_updater(state, ax_load, ax_lat, art):
         else:
             art["line5"].set_text("Serial link: waiting for lines...")
         art["note"].set_text("The firmware computes these metrics itself with Timer1's 4 µs resolution and "
-                             "sends them once per second. Formal evidence: validointi/validoi_ajoitus.py.")
+                             "sends them once per second. Formal evidence: validation/validate_timing.py.")
 
     return update
 
 
 def main():
     parser = argparse.ArgumentParser(description="Smart Lux Lamp PC dashboard")
-    parser.add_argument("komento", nargs="?", choices=["stop"],
+    parser.add_argument("command", nargs="?", choices=["stop"],
                         help="stop: close the running dashboard")
     parser.add_argument("--port", help="serial port, e.g. COM3 or /dev/ttyACM0")
     parser.add_argument("--baud", type=int, default=9600)
     parser.add_argument("--demo", action="store_true", help="simulated data without an Arduino")
-    parser.add_argument("--warning", "--varoitus", dest="varoitus", type=int, default=15,
+    parser.add_argument("--warning", type=int, default=15,
                         help="seconds of amber warning colour before the lamp turns off (0–600, 0 = none, default 15)")
-    parser.add_argument("--hold-time", "--pitoaika", dest="pitoaika", type=int, default=60,
+    parser.add_argument("--hold-time", type=int, default=60,
                         help="seconds without motion before the lamp turns off (1–3600, default 60)")
-    parser.add_argument("--refresh", "--paivitys", dest="paivitys", type=float, default=UPDATE_S,
+    parser.add_argument("--refresh", type=float, default=UPDATE_S,
                         help=f"view refresh interval in seconds (0.2–60, default {UPDATE_S:g})")
     parser.add_argument("--max-power", type=float,
                         help=f"strip power at full brightness in watts, the reference for the energy "
                              f"share (default {MAX_POWER_W:g}, measured; demo {DEMO_MAX_POWER_W:g})")
     parser.add_argument("--ki", type=int, help="largest controller gain 1–50, used for large errors (default: the Arduino's own, 1)")
     parser.add_argument("--log", help="CSV file for the received data "
-                        "(default mittaukset/mittaus_<time>.csv, in demo mode mittaukset/demo_<time>.csv)")
-    parser.add_argument("--no-history", "--ei-historiaa", dest="ei_historiaa", action="store_true",
-                        help="do not load earlier measurements from mittaukset/mittaus_*.csv")
+                        "(default measurements/measurement_<time>.csv, in demo mode measurements/demo_<time>.csv)")
+    parser.add_argument("--no-history", action="store_true",
+                        help="do not load earlier measurements from measurements/measurement_*.csv")
     args = parser.parse_args()
-    if args.komento == "stop":
+    if args.command == "stop":
         sys.exit(send_stop())
     if args.log is None:
         os.makedirs(LOG_DIR, exist_ok=True)
-        name = f"{'demo' if args.demo else 'mittaus'}_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        name = f"{'demo' if args.demo else 'measurement'}_{datetime.now():%Y%m%d_%H%M%S}.csv"
         args.log = os.path.join(LOG_DIR, name)
-    if not 1 <= args.pitoaika <= 3600:
+    if not 1 <= args.hold_time <= 3600:
         sys.exit("--hold-time must be 1–3600 seconds")
-    if not 0 <= args.varoitus <= 600:
+    if not 0 <= args.warning <= 600:
         sys.exit("--warning must be 0–600 seconds")
-    if not 0.2 <= args.paivitys <= 60:
+    if not 0.2 <= args.refresh <= 60:
         sys.exit("--refresh must be 0.2–60 seconds")
     if args.ki is not None and not 1 <= args.ki <= 50:
         sys.exit("--ki must be 1–50")
@@ -1208,30 +1210,30 @@ def main():
     if not start_control_server(state):
         print(f"Warning: port {CONTROL_PORT} is in use (another dashboard running?), "
               "so this dashboard cannot be closed with 'dashboard.py stop'.")
-    state.hold_s = args.pitoaika
-    state.warn_s = args.varoitus
+    state.hold_s = args.hold_time
+    state.warn_s = args.warning
     state.ki = args.ki
     state.max_power_w = args.max_power or (DEMO_MAX_POWER_W if args.demo else MAX_POWER_W)
     now = time.time()
     sim = None
     if args.demo:
-        # Demossa kolmen tunnin simuloitu historia, jotta pitkät aikavälit näkyvät heti
+        # In the demo three hours of simulated history, so that the long time ranges show at once
         sim = DemoSim(now - 3 * 3600)
         sim.hold = state.hold_s
         t = now - 3 * 3600
         while t < now:
             state.add(t, sim.step(t), history=True)
             t += 0.2
-    elif not args.ei_historiaa:
-        paths = [p for p in glob.glob(os.path.join(LOG_DIR, "mittaus_*.csv"))
+    elif not args.no_history:
+        paths = [p for p in glob.glob(os.path.join(LOG_DIR, "measurement_*.csv"))
                  if os.path.getmtime(p) >= now - LONG_S]
         if paths:
             count = load_history(state, paths, now)
             print(f"Loaded {count} earlier samples from {len(paths)} files (last 12 h).")
     logfile = open(args.log, "w", newline="", buffering=1)
     log = csv.writer(logfile)
-    log.writerow(["aika", "pir", "valo", "kirkkaus_pct", "tavoite", "tila",
-                  "jannite_mV", "virta_mA", "teho_mW"])
+    log.writerow(["time", "pir", "light", "brightness_pct", "target", "state",
+                  "voltage_mV", "current_mA", "power_mW"])
 
     if args.demo:
         target, targs = demo_reader, (state, log, sim)
@@ -1240,12 +1242,12 @@ def main():
         target, targs = serial_reader, (port, args.baud, state, log)
     threading.Thread(target=target, args=targs, daemon=True).start()
 
-    run_window(state, args.paivitys)
+    run_window(state, args.refresh)
     logfile.close()
 
 
 def run_window(state, interval_s):
-    """Ikkuna, jossa on välilehdet Lamp ja System. Vain näkyvä välilehti piirretään."""
+    """Window with the tabs Lamp and System. Only the visible tab is drawn."""
     import tkinter as tk
     from tkinter import ttk
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -1272,14 +1274,14 @@ def run_window(state, interval_s):
         canvas = FigureCanvasTkAgg(figure, master=frame)
         canvas.get_tk_widget().pack(fill="both", expand=True)
         tabs.append((canvas, updater))
-    connect_controls(state, art)      # liukusäädin ja painike tarvitsevat kaavion piirtoalustan
+    connect_controls(state, art)      # the slider and the button need the chart's canvas
 
     def tick():
         if state.stop_requested.is_set():
-            root.destroy()            # mainloop palaa ja main() sulkee lokin
+            root.destroy()            # mainloop returns and main() closes the log
             return
         now = time.time()
-        sync_settings(state, state.snapshot(now), now)   # myös silloin, kun Lamppu ei ole näkyvissä
+        sync_settings(state, state.snapshot(now), now)   # also when the Lamp tab is not visible
         canvas, updater = tabs[notebook.index("current")]
         updater()
         canvas.draw_idle()
