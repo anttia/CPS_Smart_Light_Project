@@ -1,10 +1,10 @@
 /*
- * LED-nauhan vilkkutesti: nauha vilkkuu (0,5 s päällä, 0,5 s pois) ja väri vaihtuu
- * jokaisella välähdyksellä. Nopea tapa nähdä, että lataus ja nauha toimivat.
+ * LED strip blink test: the strip blinks (0.5 s on, 0.5 s off) and the colour changes
+ * with every flash. A quick way to see that the upload and the strip work.
  *
- * Kytkennät (Arduino Uno R3): nauhan DIN -> 330 ohm -> D6, GND yhteen.
+ * Wiring (Arduino Uno R3): strip DIN -> 330 ohm -> D6, GND connected together.
  *
- * Kirkkaus rajataan virtabudjettiin CURRENT_LIMIT_MA kuten cps_test_led_strip-sketsissä.
+ * The brightness is limited to the current budget CURRENT_LIMIT_MA as in the cps_test_led_strip sketch.
  */
 #ifndef F_CPU
 #define F_CPU 16000000UL
@@ -12,25 +12,25 @@
 #include <avr/io.h>
 #include <util/delay.h>
 
-#define NUM_LEDS          35     // nauhan LEDien määrä (nauha leikattu 35 LEDin mittaiseksi)
-#define CURRENT_LIMIT_MA  900    // 900 = USB-breakout ja laturi (vähintään 1 A); 350 = virta Arduinon 5V-pinnistä
-#define ON_MS             500    // välähdyksen kesto
-#define OFF_MS            500    // tauko välähdysten välissä
+#define NUM_LEDS          35     // number of LEDs in the strip (the strip is cut to 35 LEDs)
+#define CURRENT_LIMIT_MA  900    // 900 = USB breakout and charger (at least 1 A); 350 = power from the Arduino's 5V pin
+#define ON_MS             500    // duration of a flash
+#define OFF_MS            500    // pause between flashes
 
-static uint8_t leds[NUM_LEDS * 3];   // jokaiselle LEDille G, R, B
+static uint8_t leds[NUM_LEDS * 3];   // G, R, B for each LED
 
 static const uint8_t colors[][3] = { // R, G, B
-    {255,   0,   0},   // punainen
-    {  0, 255,   0},   // vihreä
-    {  0,   0, 255},   // sininen
-    {255, 140,   0},   // oranssi
-    {  0, 255, 255},   // syaani
+    {255,   0,   0},   // red
+    {  0, 255,   0},   // green
+    {  0,   0, 255},   // blue
+    {255, 140,   0},   // orange
+    {  0, 255, 255},   // cyan
     {255,   0, 255},   // magenta
-    {255, 255, 255},   // valkoinen
+    {255, 255, 255},   // white
 };
 #define NUM_COLORS (sizeof colors / sizeof colors[0])
 
-/* WS2812-protokolla: data D6 (PD6), 16 MHz */
+/* WS2812 protocol: data D6 (PD6), 16 MHz */
 static void ws_show(void) {
     uint8_t hi = PORTD | (1 << PD6);
     uint8_t lo = PORTD & ~(1 << PD6);
@@ -53,7 +53,7 @@ static void ws_show(void) {
     _delay_us(300);
 }
 
-/* Suurin kirkkaus (0–255), jolla värin virta pysyy budjetissa (20 mA/kanava, 1 mA lepo/LED). */
+/* The highest brightness (0–255) at which the colour's current stays within the budget (20 mA/channel, 1 mA idle/LED). */
 static uint8_t max_level_for(const uint8_t *c) {
     uint32_t idle_ma = NUM_LEDS;
     uint32_t full_ma = (uint32_t)NUM_LEDS * (20UL * (c[0] + c[1] + c[2]) / 255) + idle_ma;
@@ -79,9 +79,9 @@ int main(void) {
     uint8_t ci = 0;
     for (;;) {
         const uint8_t *c = colors[ci];
-        show_color(c, max_level_for(c));   // päälle
+        show_color(c, max_level_for(c));   // on
         _delay_ms(ON_MS);
-        show_color(c, 0);                  // pois
+        show_color(c, 0);                  // off
         _delay_ms(OFF_MS);
         ci = (ci + 1) % NUM_COLORS;
     }

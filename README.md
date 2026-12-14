@@ -24,7 +24,7 @@ The strip's power goes through the INA219 (VIN+ from the power supply, VIN− to
 
 ## Usage
 
-1. **Firmware:** install the *Adafruit INA219* library in the Arduino IDE, open `firmware/luxlamppu/luxlamppu.ino` and upload it to the Arduino.
+1. **Firmware:** install the *Adafruit INA219* library in the Arduino IDE, open `firmware/lux_lamp/lux_lamp.ino` and upload it to the Arduino.
 2. **Dashboard:**
    ```
    cd dashboard
@@ -37,14 +37,14 @@ The strip's power goes through the INA219 (VIN+ from the power supply, VIN− to
 
 | Folder | Contents |
 | --- | --- |
-| `firmware/luxlamppu/` | the lamp firmware for the Arduino and its tests |
+| `firmware/lux_lamp/` | the lamp firmware for the Arduino and its tests |
 | `dashboard/` | the dashboard (Python) |
-| `validointi/` | timing and strip power measurements on the board, see [VALIDOINTI.md](VALIDOINTI.md) |
+| `validation/` | timing and strip power measurements on the board, see [VALIDATION.md](VALIDATION.md) |
 | other `firmware/` folders | test sketches (LED strip, sensors, wiring test) |
 
 ## Tests
 
 ```
-cd firmware/luxlamppu/test
+cd firmware/lux_lamp/test
 gcc -std=c99 -Wall -Wextra -I.. test_lamp_logic.c -lm -o test && ./test
 ```
