@@ -2,6 +2,8 @@
 
 Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace at a set level.
 
+**Demo video:** [watch on Google Drive](https://drive.google.com/file/d/1kmLGfeBf5g2GC2ol-a8JoQIIM2-fZsPH/view?usp=sharing)
+
 - **Light sensor** measures the light, and the Arduino adjusts the LED strip brightness until the reading reaches the target.
 - **Motion sensor (PIR)** turns the strip off when no one has been seen for a while, and turns it back on when motion is detected.
 - **INA219** measures the strip's voltage, current and power.
