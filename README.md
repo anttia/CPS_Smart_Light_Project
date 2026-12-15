@@ -1,21 +1,17 @@
 # CPS Smart Light
 
-Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace at a set level.
+Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace constant at a set level.
 
 **Demo video:** [watch on Google Drive](https://drive.google.com/file/d/1kmLGfeBf5g2GC2ol-a8JoQIIM2-fZsPH/view?usp=sharing)
 
-- **Light sensor** measures the light, and the Arduino adjusts the LED strip brightness until the reading reaches the target.
+- **Light sensor** measures the light, and the Arduino adjusts the LED strip brightness until the reading reaches the target set on the dashboard.
 - **Motion sensor (PIR)** turns the strip off when no one has been seen for a while, and turns it back on when motion is detected.
 - **INA219** measures the strip's voltage, current and power.
 - **Dashboard** shows the measurements on a computer, and a slider sets the light target.
 
 ![Dashboard](docs/images/dashboard.png)
 
-The quickest way to understand the project is the demo video and the dashboard section below.
-
 ## What the dashboard shows
-
-The screenshot above is split into four parts below. It was taken with the 2-minute time range: the x-axis is time in seconds, and 0 is now.
 
 ### 1. Status and energy
 
@@ -99,9 +95,14 @@ The strip's power goes through the INA219 (VIN+ from the power supply, VIN− to
 | `validation/` | timing and strip power measurements on the board, see [VALIDATION.md](VALIDATION.md) |
 | other `firmware/` folders | test sketches (LED strip, sensors, wiring test) |
 
-## Tests
+## Wiring test
+
+`wiring_test.py` checks that every wire is in place and every part of the lamp works. It uploads a test sketch to the Arduino, checks the parts one at a time (INA219, strip supply, strip data, every LED, light sensor and PIR sensor), asks you to wave your hand in front of the PIR sensor, and prints a summary with OK, WARN or FAIL for each part. Finally it uploads the lamp firmware back and restarts the dashboard if it was running.
 
 ```
-cd firmware/lux_lamp/test
-gcc -std=c99 -Wall -Wextra -I.. test_lamp_logic.c -lm -o test && ./test
+python wiring_test.py
 ```
+
+![Wiring test output](docs/images/wiring_test.png)
+
+In this run every part works. The one warning says that the strip's supply wires have too much resistance, and suggests connecting them straight to the INA219's screw terminal instead of through the breadboard rail.
