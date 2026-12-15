@@ -1,17 +1,17 @@
 /*
- * Luxlamppu, vaihe 1: PIR- ja valoanturin luku ja lähetys PC:lle USB:n kautta.
+ * Lux lamp, phase 1: reading the PIR and the light sensor and sending them to the PC over USB.
  *
- * Kytkennät (Arduino Uno R3):
+ * Wiring (Arduino Uno R3):
  *   Grove PIR    SIG -> D2,  VCC -> 5V, GND -> GND
  *   Grove Light  SIG -> A0,  VCC -> 5V, GND -> GND
  *
- * Lähettää viisi kertaa sekunnissa rivin "pir,valo", esim. "1,523".
- *   pir  = 1 kun liikettä havaitaan, muuten 0
- *   valo = valoanturin ADC-lukema 0–1023
- * Sarjaportin nopeus 9600 baudia.
+ * Sends five times a second the line "pir,light", e.g. "1,523".
+ *   pir   = 1 when motion is detected, otherwise 0
+ *   light = the light sensor's ADC reading 0–1023
+ * Serial port speed 9600 baud.
  *
- * Koodi käyttää rekistereitä suoraan ilman Arduinon funktioita, mutta sen voi
- * ladata Arduino IDE:llä tavallisena sketsinä.
+ * The code uses the registers directly without the Arduino functions, but it can be
+ * uploaded with the Arduino IDE as an ordinary sketch.
  */
 #ifndef F_CPU
 #define F_CPU 16000000UL
@@ -30,9 +30,9 @@ static void uart_puts(const char *s) { while (*s) uart_putc(*s++); }
 static void uart_putu(uint16_t v) { char b[6]; utoa(v, b, 10); uart_puts(b); }
 
 static void adc_init(void) {
-    ADMUX  = (1 << REFS0);                                             // referenssi AVcc, kanava ADC0 (A0)
-    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0); // jakaja 128 -> 125 kHz
-    DIDR0  = (1 << ADC0D);                                             // A0:n digitaalipuskuri pois
+    ADMUX  = (1 << REFS0);                                             // reference AVcc, channel ADC0 (A0)
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0); // prescaler 128 -> 125 kHz
+    DIDR0  = (1 << ADC0D);                                             // A0's digital input buffer off
 }
 static uint16_t adc_read(void) {
     ADCSRA |= (1 << ADSC);
@@ -41,16 +41,16 @@ static uint16_t adc_read(void) {
 }
 
 int main(void) {
-    DDRB |= (1 << PB5);                       // kortin L-merkkivalo (D13) lähdöksi
-    DDRD &= ~(1 << PD2);                      // PIR (D2) sisääntuloksi
+    DDRB |= (1 << PB5);                       // the board's L LED (D13) as output
+    DDRD &= ~(1 << PD2);                      // PIR (D2) as input
     uart_init();
     adc_init();
 
     for (;;) {
         uint8_t pir = (PIND & (1 << PD2)) ? 1 : 0;
-        if (pir) PORTB |= (1 << PB5); else PORTB &= ~(1 << PB5);   // L-valo näyttää PIR-tilan
+        if (pir) PORTB |= (1 << PB5); else PORTB &= ~(1 << PB5);   // the L LED shows the PIR state
 
-        uint16_t sum = 0;                     // keskiarvo neljästä näytteestä vähentää kohinaa
+        uint16_t sum = 0;                     // the mean of four samples reduces noise
         for (uint8_t i = 0; i < 4; i++) sum += adc_read();
         uint16_t light = sum / 4;
 
