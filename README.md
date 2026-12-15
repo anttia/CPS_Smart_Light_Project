@@ -1,6 +1,6 @@
 # CPS Smart Light
 
-Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace at a set level.
+Final project for the Cyber-Physical Systems course: a smart lamp that keeps the lighting of a workspace constant at a set level.
 
 **Demo video:** [watch on Google Drive](https://drive.google.com/file/d/1kmLGfeBf5g2GC2ol-a8JoQIIM2-fZsPH/view?usp=sharing)
 
