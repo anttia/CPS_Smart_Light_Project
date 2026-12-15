@@ -21,11 +21,11 @@ The screenshot above is split into four parts below. It was taken with the 2-min
 
 ![Status lines and energy counter](docs/images/dashboard_status.png)
 
-- **Person detected now (07:46:55):** when the PIR motion sensor last saw someone.
+- **Person detected now (07:56:24):** when the PIR motion sensor last saw someone.
 - **Lamp state:** what the lamp is doing right now: *control* (holding the light at the target), *fade-out animation*, *off (no motion)* or *fade-in animation*. **Hold time** is how long the lamp stays on after the last motion (60 s). During the last 15 s the strip turns amber as a warning, and this line shows "Amber: off in N s".
 - **Light / target / LED brightness / Motion:** the latest values from the Arduino. *Light* is the filtered light sensor reading in ADC units (0–1023), *target* is the light level the lamp aims for, and *LED brightness* is the strip's brightness in percent.
 - **Voltage / Current / Power:** the LED strip's supply, measured by the INA219.
-- **Pink number (top right):** the energy the strip has used since the dashboard was started. **% of max** compares it with a strip that would have shone at full white for the same time (3.16 W, measured on the board). Here the lamp used 62.3 % of that energy.
+- **Pink number (top right):** the energy the strip has used since the dashboard was started. **% of max** compares it with a strip that would have shone at full white for the same time (3.16 W, measured on the board). Here the lamp used 65.9 % of that energy.
 - **Bottom line:** the serial port and when the firmware on the board was built.
 
 ### 2. Light control
@@ -39,7 +39,7 @@ The screenshot above is split into four parts below. It was taken with the 2-min
 | Purple line | LED strip brightness in % (right axis). It moves in small steps, because the strip has a limited number of brightness levels. |
 | Orange bands | moments when the PIR sensor detected motion |
 
-How to read it: when the blue line is below the green line, the Arduino raises the purple line, and when the blue line is above it, the Arduino lowers it. This is the closed control loop. In the last 35 seconds of this example the loop has settled: the reading stays at the target (about 702) while the strip holds a steady 82 %. If the room gets brighter, for example when the ceiling lights are switched on, the purple line drops while the blue line stays on the target. This is where the energy saving comes from.
+How to read it: when the blue line is below the green line, the Arduino raises the purple line, and when the blue line is above it, the Arduino lowers it. This is the closed control loop. At the start and at the end of this example the loop has settled: the reading stays at the target (about 701) while the strip holds a steady 82 %. In between, the reading moved away from the target, and the lamp raised or lowered its brightness until the reading was back on the target. If the room gets brighter, for example when the ceiling lights are switched on, the purple line drops while the blue line stays on the target. This is where the energy saving comes from.
 
 ### 3. Strip power
 
@@ -50,7 +50,7 @@ How to read it: when the blue line is below the green line, the Arduino raises t
 | Thin pink line | measured power, 5 readings a second. Single readings jump up and down, because each INA219 reading lands either on or between the LEDs' fast on/off (PWM) pulses. |
 | Thick pink line | moving average (10 s in the 2-minute view, a longer window for longer time ranges). It shows the real power trend. |
 
-The box at the top left gives the mean power, the highest reading and the energy used in the visible time range. The power follows the purple brightness line of chart 2: about 2.4 W at 82 % brightness, and under 0.5 W when the strip is dim or off.
+The box at the top left gives the mean power, the highest reading and the energy used in the visible time range. The power follows the purple brightness line of chart 2: about 2.5 W at 82 % brightness, and about 0.2 W when the strip is off.
 
 ### 4. Controls
 
