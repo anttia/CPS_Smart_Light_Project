@@ -1,18 +1,18 @@
-"""Kytkentätesti: tarkistaa luxlampun osat yksi kerrallaan ja kertoo, mitkä toimivat.
+"""Wiring test: checks the lux lamp's parts one at a time and tells which ones work.
 
-    python kytkentatesti.py                  # portti tunnistetaan automaattisesti
-    python kytkentatesti.py --port /dev/ttyUSB0
-    python kytkentatesti.py --ei-latausta    # testisketsi on jo Arduinossa
-    python kytkentatesti.py --jata-testi     # ei palauteta luxlampun firmwarea
+    python wiring_test.py                  # the port is detected automatically
+    python wiring_test.py --port /dev/ttyUSB0
+    python wiring_test.py --no-upload      # the test sketch is already on the Arduino
+    python wiring_test.py --keep-test      # do not restore the lux lamp firmware
 
-Vaiheet:
-  1. sulkee käynnissä olevan dashboardin, jotta sarjaportti vapautuu
-  2. lataa firmware/kytkentatesti-sketsin arduino-cli:llä
-  3. lukee testien tulokset sarjaportista ja pyytää heiluttamaan kättä PIR:n edessä
-  4. tulostaa yhteenvedon: mikä toimii, mikä ei ja mitä kannattaa tarkistaa
-  5. lataa luxlampun firmwaren takaisin ja käynnistää dashboardin, jos se oli käynnissä
+Steps:
+  1. closes the running dashboard so that the serial port is freed
+  2. uploads the firmware/wiring_test sketch with arduino-cli
+  3. reads the test results from the serial port and asks you to wave your hand in front of the PIR
+  4. prints a summary: what works, what does not and what to check
+  5. uploads the lux lamp firmware back and starts the dashboard if it was running
 
-Toimii Windowsissa ja Linuxissa. Tarvitsee pyserialin ja arduino-cli:n (sama kuin deploy.ps1).
+Works on Windows and Linux. Needs pyserial and arduino-cli (same as deploy.ps1).
 """
 import argparse
 import json
@@ -29,26 +29,26 @@ from serial.tools import list_ports
 ROOT = os.path.dirname(os.path.abspath(__file__))
 FQBN = "arduino:avr:uno"
 BAUD = 9600
-CONTROL_PORT = 47219      # dashboardin pysäytysportti (dashboard.py: CONTROL_PORT)
-RESULT_TIMEOUT_S = 120    # koko testin enimmäiskesto (PIR-testi odottaa 30 s)
+CONTROL_PORT = 47219      # the dashboard's stop port (dashboard.py: CONTROL_PORT)
+RESULT_TIMEOUT_S = 120    # the maximum duration of the whole test (the PIR test waits 30 s)
 
 NAMES = {
-    "i2c": "I2C-väylä ja INA219",
-    "jannite": "Nauhan syöttöjännite",
-    "vakaus": "Jännitteen vakaus",
-    "lepovirta": "Nauha virtapiirissä",
-    "data": "Nauhan data (D6)",
-    "ledit": "LEDit yksi kerrallaan",
-    "resistanssi": "Syöttöjohtojen resistanssi",
-    "valoanturi": "Valoanturi (A0)",
-    "pir": "PIR-anturi (D2)",
+    "i2c": "I2C bus and INA219",
+    "voltage": "Strip supply voltage",
+    "stability": "Voltage stability",
+    "idle_current": "Strip in the circuit",
+    "data": "Strip data (D6)",
+    "leds": "LEDs one at a time",
+    "resistance": "Supply wire resistance",
+    "light_sensor": "Light sensor (A0)",
+    "pir": "PIR sensor (D2)",
 }
-# Arduinon tunnetut USB-tunnisteet: Arduino, CH340-klooni, FTDI, Microchip mEDBG
+# Known Arduino USB vendor IDs: Arduino, CH340 clone, FTDI, Microchip mEDBG
 KNOWN_VIDS = {0x2341, 0x2A03, 0x1A86, 0x0403, 0x03EB}
 
-os.system("")             # Windowsin konsoli ymmärtää ANSI-värit tämän jälkeen
+os.system("")             # after this the Windows console understands ANSI colours
 USE_COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
-COLORS = {"OK": "32", "VIKA": "31", "VAROITUS": "33", "OHI": "90"}
+COLORS = {"OK": "32", "FAIL": "31", "WARN": "33", "SKIP": "90"}
 
 
 def color(text, state):
@@ -61,13 +61,13 @@ def find_cli():
         scoop = os.path.join(os.path.expanduser("~"), "scoop", "shims", "arduino-cli.exe")
         cli = scoop if os.path.exists(scoop) else None
     if not cli:
-        sys.exit("arduino-cli ei löydy. Asenna se (Windows: scoop install arduino-cli) tai lisää PATHiin.")
+        sys.exit("arduino-cli not found. Install it (Windows: scoop install arduino-cli) or add it to PATH.")
     return cli
 
 
 def find_port(cli):
-    """Arduino-cli tunnistaa Unon nimeltä. Kloonikortit (CH340) se ei aina tunnista,
-    joten varalla haetaan USB-tunnisteen ja laitenimen perusteella (myös Linuxin ttyUSB)."""
+    """arduino-cli recognises the Uno by name. It does not always recognise clone boards (CH340),
+    so as a fallback the port is searched by USB vendor ID and device name (also Linux ttyUSB)."""
     try:
         out = subprocess.run([cli, "board", "list", "--format", "json"], capture_output=True,
                              text=True, timeout=30).stdout
@@ -84,14 +84,14 @@ def find_port(cli):
     for p in ports:
         if any(k in p.device for k in ("ttyACM", "ttyUSB", "usbmodem", "usbserial")):
             return p.device
-    names = ", ".join(p.device for p in ports) or "ei yhtään"
+    names = ", ".join(p.device for p in ports) or "none"
     example = "COM3" if os.name == "nt" else "/dev/ttyUSB0"
-    sys.exit(f"Arduinoa ei löytynyt. Portit: {names}. Anna portti: --port {example}\n"
-             "Linuxissa katso myös: sudo dmesg | tail (brltty?) ja dialout-ryhmä.")
+    sys.exit(f"Arduino not found. Ports: {names}. Give the port: --port {example}\n"
+             "On Linux also check: sudo dmesg | tail (brltty?) and the dialout group.")
 
 
 def stop_dashboard():
-    """Sulkee dashboardin. Palauttaa True, jos se oli käynnissä."""
+    """Closes the dashboard. Returns True if it was running."""
     try:
         with socket.create_connection(("127.0.0.1", CONTROL_PORT), timeout=2) as conn:
             conn.sendall(b"stop\n")
@@ -104,9 +104,9 @@ def stop_dashboard():
             socket.create_connection(("127.0.0.1", CONTROL_PORT), timeout=0.5).close()
             time.sleep(0.2)
         except OSError:
-            print("Dashboard suljettu.")
+            print("Dashboard closed.")
             return True
-    sys.exit("Dashboard ei sulkeutunut 10 s:ssa. Sulje se käsin ja yritä uudelleen.")
+    sys.exit("The dashboard did not close within 10 s. Close it by hand and try again.")
 
 
 def start_dashboard(port):
@@ -118,11 +118,11 @@ def start_dashboard(port):
     else:
         kwargs["start_new_session"] = True
     subprocess.Popen([python, "dashboard.py", "--port", port], **kwargs)
-    print("Dashboard käynnistetty uudelleen.")
+    print("Dashboard restarted.")
 
 
 def upload(cli, sketch, port):
-    print(f"Ladataan {sketch} porttiin {port}...")
+    print(f"Uploading {sketch} to port {port}...")
     result = subprocess.run([cli, "compile", "--upload", "-b", FQBN, "-p", port,
                              os.path.join(ROOT, "firmware", sketch)], capture_output=True, text=True)
     if result.returncode != 0:
@@ -132,11 +132,11 @@ def upload(cli, sketch, port):
 
 
 def open_port(port):
-    """Avaa sarjaportin. Heti latauksen jälkeen USB-sarjasilta voi olla vielä kesken
-    uudelleenkäynnistyksen, joten yritetään muutaman kerran."""
+    """Opens the serial port. Right after an upload the USB serial bridge may still be
+    restarting, so a few attempts are made."""
     for attempt in range(6):
         try:
-            return serial.Serial(port, BAUD, timeout=0.5)   # avaus käynnistää Unon uudelleen
+            return serial.Serial(port, BAUD, timeout=0.5)   # opening restarts the Uno
         except serial.SerialException:
             if attempt == 5:
                 raise
@@ -144,7 +144,7 @@ def open_port(port):
 
 
 def run_test(port):
-    """Lukee testin tulokset. Palauttaa listan (testi, tila, selitys)."""
+    """Reads the test results. Returns a list of (test, state, explanation)."""
     results = []
     time.sleep(1)
     with open_port(port) as ser:
@@ -154,7 +154,7 @@ def run_test(port):
             raw = ser.readline()
             if not raw:
                 if not restarted and time.time() - last_rx > 5:
-                    ser.write(b"R")          # kortti ei käynnistynyt uudelleen: pyydetään ajo
+                    ser.write(b"R")          # the board did not restart: ask for a run
                     restarted = True
                 continue
             last_rx = time.time()
@@ -162,43 +162,43 @@ def run_test(port):
             kind, _, rest = line.partition(",")
             if kind == "INFO":
                 print(rest)
-            elif kind == "KYSY" and rest.startswith("pir"):
+            elif kind == "ASK" and rest.startswith("pir"):
                 seconds = rest.split(",")[1] if "," in rest else "30"
-                print(color(f"\n>>> Heiluta kättä PIR-anturin edessä ({seconds} s) <<<\n", "VAROITUS"))
-            elif kind == "TULOS":
+                print(color(f"\n>>> Wave your hand in front of the PIR sensor ({seconds} s) <<<\n", "WARN"))
+            elif kind == "RESULT":
                 test, state, text = (rest.split(",", 2) + ["", ""])[:3]
                 results.append((test, state, text))
                 print(f"{color(f'{state:<9}', state)} {NAMES.get(test, test)}: {text}")
-            elif kind == "VALMIS":
+            elif kind == "DONE":
                 return results
-    print(color("Testi ei valmistunut ajoissa: tuliko sarjaportista dataa?", "VIKA"))
+    print(color("The test did not finish in time: did any data come from the serial port?", "FAIL"))
     return results
 
 
 def summary(results):
     print("\n" + "=" * 70)
-    print("YHTEENVETO")
+    print("SUMMARY")
     print("=" * 70)
     for test, state, _ in results:
         print(f"  {color(f'{state:<9}', state)} {NAMES.get(test, test)}")
-    failed = [r for r in results if r[1] == "VIKA"]
-    warned = [r for r in results if r[1] == "VAROITUS"]
+    failed = [r for r in results if r[1] == "FAIL"]
+    warned = [r for r in results if r[1] == "WARN"]
     if failed:
-        print(color(f"\n{len(failed)} vikaa. Korjaa ensimmäinen ensin: myöhemmät johtuvat usein siitä.", "VIKA"))
+        print(color(f"\n{len(failed)} faults. Fix the first one first: the later ones are often caused by it.", "FAIL"))
         test, _, text = failed[0]
         print(f"  {NAMES.get(test, test)}: {text}")
     elif warned:
-        print(color(f"\nKaikki osat toimivat, {len(warned)} varoitusta.", "VAROITUS"))
+        print(color(f"\nAll parts work, {len(warned)} warnings.", "WARN"))
     else:
-        print(color("\nKaikki osat toimivat ja on kytketty oikein.", "OK"))
+        print(color("\nAll parts work and are wired correctly.", "OK"))
     return not failed
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Luxlampun kytkentätesti")
-    parser.add_argument("--port", help="sarjaportti, esim. COM4 tai /dev/ttyUSB0")
-    parser.add_argument("--ei-latausta", action="store_true", help="testisketsi on jo Arduinossa")
-    parser.add_argument("--jata-testi", action="store_true", help="älä lataa luxlampun firmwarea takaisin")
+    parser = argparse.ArgumentParser(description="Lux lamp wiring test")
+    parser.add_argument("--port", help="serial port, e.g. COM4 or /dev/ttyUSB0")
+    parser.add_argument("--no-upload", action="store_true", help="the test sketch is already on the Arduino")
+    parser.add_argument("--keep-test", action="store_true", help="do not upload the lux lamp firmware back")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -208,23 +208,23 @@ def main():
     port = args.port or find_port(cli)
     ok = False
     try:
-        if not args.ei_latausta and not upload(cli, "kytkentatesti", port):
-            print(color("Testisketsin lataus epäonnistui.", "VIKA"))
+        if not args.no_upload and not upload(cli, "wiring_test", port):
+            print(color("Uploading the test sketch failed.", "FAIL"))
         else:
             try:
                 ok = summary(run_test(port))
             except serial.SerialException as e:
-                print(color(f"Sarjaporttia {port} ei saatu auki tai yhteys katkesi: {e}", "VIKA"))
+                print(color(f"Could not open serial port {port} or the connection was lost: {e}", "FAIL"))
     finally:
-        # Lamppu ja dashboard palautetaan, vaikka testi epäonnistuisi tai keskeytettäisiin
-        if not args.jata_testi:
+        # The lamp and the dashboard are restored even if the test fails or is interrupted
+        if not args.keep_test:
             print()
-            if upload(cli, "luxlamppu", port):
-                print("Luxlampun firmware palautettu.")
+            if upload(cli, "lux_lamp", port):
+                print("Lux lamp firmware restored.")
                 if dashboard_was_running:
                     start_dashboard(port)
             else:
-                print(color("Luxlampun firmwaren palautus epäonnistui. Aja deploy.ps1 tai arduino-cli käsin.", "VIKA"))
+                print(color("Restoring the lux lamp firmware failed. Run deploy.ps1 or arduino-cli by hand.", "FAIL"))
     sys.exit(0 if ok else 1)
 
 

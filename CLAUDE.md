@@ -1,28 +1,30 @@
-# Ohjeet Claudelle
+# Instructions for Claude
 
-Tämä on Cyber-Physical Systems -kurssin lopputyö (luxlamppu). Repo on julkinen, ja opettaja arvioi sen commit-historian.
+This is the final project of the Cyber-Physical Systems course (the lux lamp). The repository is public, and the teacher assesses its commit history.
 
-## Commitien tekijä
+## Commit author
 
-Ennen ensimmäistä committia jokaisessa istunnossa aseta tekijäksi Antti, ei Claude:
+Before the first commit in each session, set Antti as the author, not Claude:
 
 ```
 git config user.name "Antti"
 git config user.email "987098+anttia@users.noreply.github.com"
 ```
 
-Tarkista asetus komennolla `git config user.email` ennen committia. Sähköposti on GitHubin noreply-osoite, joka yhdistää commitit Antin tiliin (anttia) ilman, että oikea sähköposti näkyy julkisessa repossa. Älä käytä mitään muuta sähköpostiosoitetta.
+Check the setting with `git config user.email` before committing. The email is GitHub's noreply address, which links the commits to Antti's account (anttia) without showing a real email address in the public repository. Do not use any other email address.
 
-Jätä commit-viestin loppuun `Co-Authored-By`-rivi Claudesta, jotta tekoälyn osuus näkyy.
+Do not add a `Co-Authored-By` line or any other AI attribution to commit messages or pull requests.
 
-## Haarat ja pull requestit
+## Branches and pull requests
 
-Jos `main` on suojattu tai push hylätään, tee muutokset omaan haaraan ja avaa pull request. Antti katselmoi ja yhdistää sen itse. Älä koskaan force pushaa `main`iin.
+Make changes on a branch of their own and open a pull request; never push to `main` directly. Antti reviews and merges it. Never force push to `main`.
 
-## Tarkistukset ennen committia
+## Checks before committing
 
-- Logiikan testi: `cd firmware/luxlamppu/test && gcc -std=c99 -Wall -Wextra -I.. test_lamp_logic.c -lm -o test && ./test`
-- Firmware kääntyy vain Arduino IDE:ssä; tässä ympäristössä sen voi tarkistaa `avr-g++`:lla ja Arduino-otsikoiden tynkätiedostoilla.
+- Logic test: `cd firmware/lux_lamp/test && gcc -std=c99 -Wall -Wextra -I.. test_lamp_logic.c -lm -o test && ./test`
+- Firmware: `arduino-cli compile --fqbn arduino:avr:uno firmware/lux_lamp`
 - Dashboard: `python dashboard/dashboard.py --demo`
 
-Kommentit, README ja commit-viestit kirjoitetaan suomeksi.
+## Language
+
+Everything in the repository is written in English: code comments, docstrings, documentation, user interface text, file names, commit messages and pull request titles and descriptions.
